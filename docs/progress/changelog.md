@@ -1,0 +1,74 @@
+# Changelog
+
+Dated log of development changes, newest first. One entry per change set:
+what changed, why, and which milestone it advances.
+
+## 2026-11-29
+
+- **M1 done.** `ipcam test-notify`, run from the ipcam container on the
+  compose network, delivered a critical test alert with snapshot to a real
+  phone via ntfy. Home Assistant webhook delivery is pending its automation
+  (M5).
+- **Camera tuning findings.** At app defaults (1080p30, ~20 Mbit/s) the phone
+  camera dropped ~250 RTP packets/s on its 2.4 GHz link, and WebRTC viewer
+  lag grew over time. At 960×720 / 15 fps / ~2.5 Mbps setting: 1.55 Mbit/s,
+  zero loss, no lag drift, phone 16 °C cooler. Documented on *Example
+  setup*; generic guidance added to *Deployment*.
+- **Docs: Mermaid viewer.** Every diagram gets zoom in/out, reset and
+  fullscreen controls, drag-to-pan, Ctrl/⌘ + wheel and pinch zoom,
+  keyboard shortcuts, fit-and-centre in fullscreen, and a CSS fallback where
+  the Fullscreen API is missing (iPhone). Works with instant navigation.
+  Covered by Playwright browser tests run in CI (`task docs:e2e`).
+- **Gateway end-to-end test.** `scripts/test-gateway.sh` / `task gateway:test`:
+  camera delivery, read/publish permission matrix, RTSP + SRT test-pattern
+  ingest, cleanup; PASS/FAIL output with credentials redacted; exit codes
+  0/1/2. Verified against the real phone (11/11) and run in CI with
+  `--no-cameras`. Confirmed the phone's IP Webcam stream: port 8080,
+  H.264 1080p30 + G.711, Digest auth; ~20 Mbit/s at default settings.
+- **Docker.** Multi-stage, non-root `Dockerfile` (144 MB); `docker-compose.yml`
+  with MediaMTX, Home Assistant, ipcam (on demand until M2) and Frigate
+  (profile `nvr`); credential-free `deploy/` configs with secrets injected
+  from `.env`; *Deployment* guide; `docker:*` tasks; CI job building and
+  smoke-testing the image. D-003 accepted. Verified MediaMTX auth and
+  env-injected camera sources locally; readiness uses the API's `available`
+  field.
+- **CI on every PR**, not only PRs to `main`, so stacked PRs are checked too.
+- **Registry auto-discovery.** Registries import every module of their
+  package on first use, so built-ins are found purely through their
+  `@register` decorators (the hardcoded module list is gone); registries
+  track themselves for `ipcam plugins`.
+- **Licence.** Apache-2.0 (D-010).
+- **M1 — core alert path.** `Registry[T]` (decorator + lazy entry points,
+  option checking), `Event`/`Severity` with the `ipcam.event/v1` JSON form,
+  YAML config with `${VAR:-default}` expansion (pydantic-validated),
+  `Dispatcher` (severity routes, per-key cooldowns, retries with backoff,
+  parallel delivery, failures contained), notifiers `log`, `ntfy`,
+  `homeassistant`, `telegram` (errors never include URLs/tokens), log
+  redaction of env-provided secrets, CLI `check-config` / `plugins` /
+  `test-notify` with a bundled test snapshot. `config.example.yaml` and
+  `.env.example` (incl. per-camera RTSP username/password) are validated by
+  tests. 153 tests, 99.7 % branch coverage.
+- **Git workflow & CI.** Remote `hoanduy27/home_camera`; feature branches
+  only, `main` protected (hooks + branch protection); GitHub Actions CI on
+  PRs: credential scan, lint, tests (3.12/3.13), docs (D-008).
+- **REST API planned** with FastAPI + Swagger UI for M2 (D-009).
+- **Camera/analysis split.** A media gateway (MediaMTX, go2rtc later via a
+  `MediaGateway` registry) now separates cameras from consumers; analysis
+  runs on a home machine; Frigate becomes optional. New page *Media gateway &
+  protocols*; decisions D-005 (gateway, supersedes D-002) and D-006 (camera
+  catalog + `ipcam.event/v1` schema).
+- **Credential-leak scanning.** `task secrets` / `secrets:history` with
+  betterleaks (pinned `v2.0.0-rc.16`, `task tools`), wired into `task check`
+  (D-007). `task` itself now ships as the `go-task-bin` dev dependency so
+  `uv run task …` works without a system install.
+- **Docs made hardware-agnostic.** Architecture pages now describe generic
+  cameras and hosts; the J7 Prime / Inspiron specifics moved to a new
+  *Example setup* page. CLAUDE.md gains a rule to keep docs and code
+  device-independent.
+- **M0 — scaffolding.** uv package `ipcam` (src layout, Python ≥3.12); ruff
+  with `select = ["ALL"]`; pytest with strict config and 90 % branch-coverage
+  gate; Taskfile (`fmt`, `lint`, `test`, `check`, `docs:*`); Zensical docs.
+- **Docs structure.** Added *Architecture* (overview + per-component deep
+  dives + decision records) and *Progress* (milestones + this changelog).
+- **CLAUDE.md** with project conventions, including the rule that every change
+  updates *Progress* and, when design changes, *Architecture*.

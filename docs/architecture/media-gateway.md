@@ -1,0 +1,102 @@
+# Media gateway & protocols
+
+!!! info "Status: planned (M2 for ipcam's side, M4 for deployment)"
+
+The gateway is the boundary between the **camera side** and the **analysis
+side**. Cameras talk to the gateway; everything else talks only to the
+gateway. Adding a new kind of camera never touches ipcam.
+
+## Default: MediaMTX
+
+[MediaMTX](https://github.com/bluenviron/mediamtx) runs as a container on the
+home machine. It is chosen because it is a single small binary, supports every
+ingest protocol below (pull **and** push), has per-path authentication, and a
+control API (v3) for listing paths and their readiness. See
+[D-005](decisions.md#d-005).
+
+**go2rtc** (also embedded in Frigate) is a planned alternative. ipcam reaches
+the gateway only through a small `MediaGateway` interface with its own
+registry, so adding go2rtc is a new backend, not a redesign.
+
+## Camera contract
+
+A camera is anything that delivers **H.264 or H.265 video** (MJPEG tolerated)
+over one of:
+
+| Mode | Protocols | When |
+|---|---|---|
+| **Pull** — gateway connects to the camera | RTSP, HTTP MJPEG, (ONVIF for discovery) | Camera on the home LAN with a reachable stream URL |
+| **Push** — camera connects to the gateway | SRT, WebRTC (WHIP), RTSP publish, RTMP | Camera off the LAN or behind NAT; pushes over Tailscale |
+
+Push avoids opening router ports: remote cameras join the tailnet (or a
+device next to them does) and publish to the gateway's tailnet address.
+Prefer **SRT** on lossy links.
+
+## Camera credentials
+
+Many cameras put their stream behind a username/password challenge (RTSP
+Basic/Digest auth, HTTP Basic). Each camera's credentials live in the
+environment (`CAM_<ID>_USERNAME`, `CAM_<ID>_PASSWORD`, see `.env.example`)
+and are configured as separate fields, never pasted into URLs in committed
+files. They are URL-encoded when the source URL is built, and redacted from
+logs. The gateway itself also requires credentials: one pair for readers
+(ipcam, Frigate, HA) and one for publishing cameras.
+
+## What ipcam gets
+
+Each camera has one stable, authenticated URL on the gateway, keyed by its
+camera id:
+
+```text
+rtsp://<gateway>:8554/<camera_id>
+```
+
+ipcam's [sources](ipcam-service.md#frame-flow) read that URL; Frigate and
+Home Assistant live view are further readers.
+
+## `MediaGateway` interface (ipcam side)
+
+```python
+class MediaGateway(Protocol):
+    def stream_url(self, camera_id: str) -> str: ...  # what sources open
+    def is_ready(self, camera_id: str) -> bool: ...  # is the camera publishing?
+```
+
+| Backend | `stream_url` | `is_ready` |
+|---|---|---|
+| `mediamtx` (default) | `rtsp://host:8554/<id>` | Control API `GET /v3/paths/get/<id>` → `available` (`online` is true even when the camera is unreachable; `ready` is deprecated) |
+| `go2rtc` (future) | `rtsp://host:8554/<id>` | `GET /api/streams` |
+| `static` | URL taken verbatim from config | always `True` (tests, direct cameras) |
+
+Readiness feeds the heartbeat and diagnostics: "camera X stopped publishing"
+is distinguishable from "ipcam crashed".
+
+## Our own formats
+
+Video uses standard protocols. Two small things are ours, both versioned:
+
+- **Camera catalog** — one YAML entry per camera (`id`, `name`, `room`,
+  ingest mode and source URL or publish credentials, `privacy` flag,
+  enabled plugins). It is the single source of truth; gateway config
+  (and Frigate config, if used) is derived from it rather than hand-kept in
+  parallel.
+- **Event schema** `ipcam.event/v1` — the JSON that ipcam emits to Home
+  Assistant webhooks, MQTT and other notifiers:
+
+```json
+{
+  "schema": "ipcam.event/v1",
+  "id": "3f6c…",
+  "time": "2026-11-29T07:12:03Z",
+  "camera": "living_room",
+  "plugin": "fall_detection",
+  "type": "fall.confirmed",
+  "severity": "critical",
+  "title": "Fall detected in Living room",
+  "data": {"down_seconds": 30},
+  "snapshot": "attached"
+}
+```
+
+Breaking changes bump the version (`v2`) and both are emitted during a
+transition.

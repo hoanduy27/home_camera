@@ -1,0 +1,132 @@
+"""Command-line interface: ``ipcam [-c CONFIG] <command>``."""
+
+import argparse
+import os
+import sys
+from collections.abc import Callable, Sequence
+from importlib.resources import files
+from pathlib import Path
+from typing import TextIO
+
+from ipcam import __version__
+from ipcam.app import build_dispatcher
+from ipcam.config import Config, ConfigError, load_config
+from ipcam.events import Event, Severity
+from ipcam.logs import setup_logging
+from ipcam.registry import Registry
+
+DEFAULT_CONFIG = "config.yaml"
+
+
+def load_test_snapshot() -> bytes:
+    """Return the bundled test snapshot JPEG."""
+    return files("ipcam").joinpath("assets/test-snapshot.jpg").read_bytes()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser."""
+    parser = argparse.ArgumentParser(prog="ipcam", description="Ambient home safety monitoring.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument(
+        "-c",
+        "--config",
+        type=Path,
+        default=Path(os.environ.get("IPCAM_CONFIG", DEFAULT_CONFIG)),
+        help=f"config file (default: $IPCAM_CONFIG or {DEFAULT_CONFIG})",
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    sub.add_parser("check-config", help="validate the config file and notifier options")
+    sub.add_parser("plugins", help="list available components in every registry")
+
+    test = sub.add_parser("test-notify", help="send a test alert through the notifiers")
+    test.add_argument(
+        "--severity",
+        type=Severity.parse,
+        default=Severity.CRITICAL,
+        help="info, warning or critical (default: critical, so every route fires)",
+    )
+    test.add_argument(
+        "--notifier",
+        action="append",
+        dest="notifiers",
+        metavar="NAME",
+        help="only this notifier (repeatable; default: all enabled)",
+    )
+    test.add_argument("--no-snapshot", action="store_true", help="send without an image")
+    return parser
+
+
+def _load(args: argparse.Namespace) -> Config:
+    config = load_config(args.config, os.environ)
+    setup_logging(config.logging.level, config.secrets)
+    return config
+
+
+def cmd_check_config(args: argparse.Namespace, out: TextIO) -> int:
+    """Validate config and construct every enabled notifier."""
+    config = _load(args)
+    dispatcher = build_dispatcher(config)
+    dispatcher.close()
+    names = ", ".join(r.name for r in dispatcher.routes) or "none"
+    print(f"config OK: {args.config} (notifiers: {names})", file=out)
+    return 0
+
+
+def cmd_plugins(_args: argparse.Namespace, out: TextIO) -> int:
+    """Print the names available in each registry."""
+    for kind, registry in Registry.all().items():
+        print(f"{kind}s:", file=out)
+        for name in registry.names():
+            print(f"  {name}", file=out)
+    return 0
+
+
+def cmd_test_notify(args: argparse.Namespace, out: TextIO) -> int:
+    """Send a clearly-labelled test event; exit 1 unless every route delivered."""
+    config = _load(args)
+    dispatcher = build_dispatcher(config, only=args.notifiers)
+    if not dispatcher.routes:
+        print("no notifiers configured", file=out)
+        return 1
+    event = Event(
+        camera="test",
+        plugin="test_notify",
+        type="test.notification",
+        severity=args.severity,
+        title="ipcam test alert",
+        message="This is a test. If you received it, alerts reach this channel.",
+        snapshot=None if args.no_snapshot else load_test_snapshot(),
+    )
+    try:
+        result = dispatcher.dispatch(event, force=True)
+    finally:
+        dispatcher.close()
+    for name in result.delivered:
+        print(f"  ok      {name}", file=out)
+    for name in result.skipped:
+        print(f"  skipped {name} (min_severity above {event.severity})", file=out)
+    for name, error in result.failed.items():
+        print(f"  FAILED  {name}: {error}", file=out)
+    return 1 if result.failed or not result.delivered else 0
+
+
+COMMANDS: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
+    "check-config": cmd_check_config,
+    "plugins": cmd_plugins,
+    "test-notify": cmd_test_notify,
+}
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    out: TextIO | None = None,
+    err: TextIO | None = None,
+) -> int:
+    """Run the CLI and return a process exit code (2 for configuration errors)."""
+    args = build_parser().parse_args(argv)
+    try:
+        return COMMANDS[args.command](args, out or sys.stdout)
+    except ConfigError as exc:
+        print(f"error: {exc}", file=err or sys.stderr)
+        return 2

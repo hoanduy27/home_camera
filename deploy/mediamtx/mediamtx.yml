@@ -1,0 +1,61 @@
+# MediaMTX media gateway — see docs/architecture/media-gateway.md
+#
+# No credentials live in this file. docker-compose.yml injects them from .env
+# as MTX_* environment variables, which override the values below:
+#   MTX_AUTHINTERNALUSERS_<n>_USER / _PASS   (users by list position)
+#   MTX_PATHS_<NAME>_SOURCE                  (pull URL per camera)
+# Path names must not contain underscores, so the env-var form stays unambiguous.
+
+logLevel: info
+
+# ---------------------------------------------------------------- protocols
+rtsp: true
+rtspAddress: :8554
+rtspTransports: [tcp]          # TCP is far more reliable over Wi-Fi
+srt: true                      # push from cameras off the LAN (over Tailscale)
+srtAddress: :8890
+webrtc: true                   # WHIP push + browser live view
+webrtcAddress: :8889
+rtmp: false
+hls: false
+moq: false
+
+api: true                      # control API: path readiness for ipcam
+apiAddress: :9997
+metrics: false
+
+# ---------------------------------------------------------------- auth
+authMethod: internal
+authInternalUsers:
+  # 0: readers (ipcam, Frigate, Home Assistant). Also allowed to query the API.
+  - user: overridden-by-env
+    pass: overridden-by-env
+    ips: []
+    permissions:
+      - action: read
+      - action: api
+  # 1: cameras pushing streams (SRT / WHIP / RTSP publish).
+  - user: overridden-by-env
+    pass: overridden-by-env
+    ips: []
+    permissions:
+      - action: publish
+  # 2: anonymous API/metrics from inside the container only.
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: api
+      - action: metrics
+
+# ---------------------------------------------------------------- cameras
+pathDefaults:
+  sourceOnDemand: false        # pull continuously: analysis must never miss frames
+  rtspTransport: tcp
+
+paths:
+  # Pulled camera; its source URL comes from MTX_PATHS_LIVINGROOM_SOURCE.
+  livingroom:
+    source: publisher
+  # Any other path accepts pushes from the publishing user (remote cameras).
+  all_others:

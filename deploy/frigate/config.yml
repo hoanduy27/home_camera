@@ -1,0 +1,24 @@
+# Frigate (optional NVR) — enabled with `docker compose --profile nvr up -d`.
+# Reads cameras from the MediaMTX gateway, never from the cameras directly.
+# {FRIGATE_*} placeholders are substituted by Frigate from the environment.
+# Reference: https://docs.frigate.video/configuration/reference
+
+mqtt:
+  enabled: false
+
+# Default to CPU detection; on Intel hosts switch to OpenVINO (see docs).
+detectors:
+  cpu:
+    type: cpu
+
+cameras:
+  livingroom:
+    ffmpeg:
+      inputs:
+        - path: rtsp://{FRIGATE_GATEWAY_USERNAME}:{FRIGATE_GATEWAY_PASSWORD}@mediamtx:8554/livingroom
+          input_args: preset-rtsp-restream
+          roles: [detect, record]
+    detect:
+      enabled: true
+    record:
+      enabled: true

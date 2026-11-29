@@ -19,6 +19,7 @@ config.yaml
 config.local.yaml
 models/
 recordings/
+data/
 *.mp4
 *.pt
 *.onnx

@@ -1,0 +1,106 @@
+# https://taskfile.dev  —  install: https://taskfile.dev/installation/
+version: "3"
+
+vars:
+  BETTERLEAKS_VERSION: v2.0.0-rc.16
+  GOBIN:
+    sh: echo "$(go env GOPATH 2>/dev/null || echo "$HOME/go")/bin"
+
+env:
+  # Go-installed tools (betterleaks) work even if GOPATH/bin is not on PATH.
+  PATH: "{{.GOBIN}}:{{.PATH}}"
+
+tasks:
+  default:
+    desc: List tasks
+    cmds: [task --list]
+    silent: true
+
+  sync:
+    desc: Install/refresh the virtualenv from uv.lock
+    cmds: [uv sync --locked]
+
+  tools:
+    desc: Install pinned non-Python dev tools (betterleaks; needs Go)
+    cmds:
+      - go install github.com/betterleaks/betterleaks/v2@{{.BETTERLEAKS_VERSION}}
+
+  hooks:
+    desc: Enable repo git hooks (block commits/pushes on main, secret scan on commit)
+    cmds: [git config core.hooksPath .githooks]
+
+  setup:
+    desc: One-time developer setup (venv, tools, git hooks)
+    cmds:
+      - task: sync
+      - task: tools
+      - task: hooks
+
+  fmt:
+    desc: Format and auto-fix lint issues
+    cmds:
+      - uv run ruff format
+      - uv run ruff check --fix
+
+  lint:
+    desc: Check formatting and lint (no changes)
+    cmds:
+      - uv run ruff format --check
+      - uv run ruff check
+
+  test:
+    desc: Run unit tests with coverage (extra args after --)
+    cmds:
+      - uv run pytest --cov --cov-report=term-missing {{.CLI_ARGS}}
+
+  secrets:
+    desc: Credential-leak scan of files git would commit (betterleaks)
+    cmds: [scripts/scan-secrets.sh]
+
+  secrets:history:
+    desc: Credential-leak scan of the whole git history (betterleaks)
+    cmds: [scripts/scan-secrets.sh --history]
+
+  docker:build:
+    desc: Build the ipcam container image
+    cmds: [docker build -t ipcam:local .]
+
+  docker:config:
+    desc: Validate docker-compose.yml against .env
+    cmds: [docker compose --profile nvr --profile cli config -q]
+
+  docker:up:
+    desc: Start the stack (gateway + Home Assistant; add --profile nvr for Frigate)
+    cmds:
+      - "docker compose up -d {{.CLI_ARGS}}"
+
+  gateway:test:
+    desc: End-to-end gateway test (cameras, read/publish permissions, RTSP + SRT ingest); args after --
+    cmds:
+      - "scripts/test-gateway.sh {{.CLI_ARGS}}"
+
+  docker:test-notify:
+    desc: Send a test alert from the ipcam container
+    cmds:
+      - "docker compose run --rm ipcam test-notify {{.CLI_ARGS}}"
+
+  check:
+    desc: Everything CI runs
+    cmds:
+      - task: secrets
+      - task: lint
+      - task: test
+      - task: docs:build
+
+  docs:serve:
+    desc: Serve docs locally with live reload
+    cmds: [uv run zensical serve]
+
+  docs:build:
+    desc: Build the docs site into ./site
+    cmds: [uv run zensical build --clean]
+
+  docs:e2e:
+    desc: Browser tests of the docs site (needs `uv run playwright install chromium`, or E2E_BROWSER_CHANNEL=chrome)
+    cmds:
+      - "uv run pytest -m e2e {{.CLI_ARGS}}"

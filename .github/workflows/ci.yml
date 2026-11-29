@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request: # every PR, including ones stacked on other feature branches
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.9.24"
+  BETTERLEAKS_VERSION: v2.0.0-rc.16
+
+jobs:
+  secrets:
+    name: Credential scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # scan the full history, not just the tip
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install betterleaks
+        run: go install github.com/betterleaks/betterleaks/v2@${BETTERLEAKS_VERSION}
+      - name: Scan committed files
+        run: scripts/scan-secrets.sh
+      - name: Scan git history
+        run: scripts/scan-secrets.sh --history
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run task lint
+
+  test:
+    name: Unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run task test
+
+  docs:
+    name: Docs build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run task docs:build
+      - name: Install Chromium for browser tests
+        run: uv run playwright install --with-deps chromium
+      - name: Browser tests (Mermaid viewer)
+        run: uv run task docs:e2e
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate compose file
+        run: |
+          sed -E 's/^([A-Z_]*PASSWORD)=$/\1=ci-dummy/' .env.example > .env
+          touch config.yaml
+          docker compose --profile nvr --profile cli config -q
+      - name: Build image
+        run: docker build -t ipcam:ci .
+      - name: Smoke test
+        run: |
+          docker run --rm --env-file .env \
+            -v "$PWD/config.example.yaml:/config/config.yaml:ro" ipcam:ci check-config
+          docker run --rm --env-file .env \
+            -v "$PWD/config.example.yaml:/config/config.yaml:ro" ipcam:ci test-notify --notifier log
+      - name: Gateway test (permissions, RTSP + SRT ingest; no camera in CI)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          sed -i -E 's/^(GATEWAY_READ_PASSWORD)=.*/\1=ci-read-pass/; s/^(GATEWAY_PUBLISH_PASSWORD)=.*/\1=ci-publish-pass/' .env
+          docker compose up -d mediamtx
+          sleep 3
+          scripts/test-gateway.sh --no-cameras
+      - name: Gateway logs on failure
+        if: failure()
+        run: docker compose logs mediamtx
