@@ -5,6 +5,22 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M2.5b: `ipcam.sdk` and `ipcam.testing`.** Components now import from
+  one public surface, `ipcam.sdk`: base classes, contexts, registries,
+  `Frame` / `Key`, `Event` / `Severity`, the standard annotations, and the
+  helpers `SustainedSignal` (generalised from the private `SustainedMotion`)
+  and `DailyWindow`. The built-ins use it. `ipcam.testing` (extra
+  `ipcam[testing]`) adds fakes and a contract per component kind: every
+  built-in passes its contract, and the kit's own tests show each check fails
+  on a broken component. The contracts found two real gaps, both fixed:
+  plugin errors for `min_motion_s`, `window` and `active_hours` didn't name
+  the option. Detectors gained an optional `status()`, so the core no longer
+  names `MOTION`. **API change:** `/cameras.detectors` is now a map of
+  instance → status (`motion`: `ratio`, `moving`, `last_moving`), and
+  `last_motion_time` is gone; nothing external read it. `last_error`, which
+  reaches `/cameras` and the heartbeat service, now masks secrets the same
+  way logs do. The contributing page documents the contract tests and the
+  rule that exception messages never contain secrets.
 - **Persistent analysis failures alert (M2.5a).** Since M2.5 a detector or
   plugin that fails is contained, so the camera keeps delivering frames. On
   its own, that would leave the heartbeat green while `inactivity` silently

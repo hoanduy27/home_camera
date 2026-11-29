@@ -43,8 +43,8 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 - [x] `motion` detector (moved from the core, same algorithm and defaults);
   `detectors:` in camera config; old `motion:` key fails with a migration hint
 - [x] Plugins declare `requires`; `first_activity` / `inactivity` ported
-- [ ] `ipcam.sdk` public API (`SustainedSignal`, `DailyWindow` made public)
-- [ ] `ipcam.testing`: fakes + contract tests for gateways, sources,
+- [x] `ipcam.sdk` public API (`SustainedSignal`, `DailyWindow` made public)
+- [x] `ipcam.testing`: fakes + contract tests for gateways, sources,
   detectors, plugins, notifiers; built-ins pass them
 - [ ] `ipcam new <kind> <name>` scaffolding (module, test, docs page)
 - [ ] `examples/ipcam-example-plugin/` installed and tested in CI

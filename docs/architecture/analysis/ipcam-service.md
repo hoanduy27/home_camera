@@ -4,8 +4,8 @@
     **Built:** registries, events, config, dispatcher, notifiers (M1);
     gateways, sources, motion detection, `first_activity` and `inactivity`
     plugins, camera workers, heartbeat, REST API (M2); detector stage with
-    `motion` as a detector (M2.5). **In progress (M2.5):** `ipcam.sdk`,
-    `ipcam.testing`, `ipcam new` ([D-015](../decisions.md#d-015)). **Planned:** `yolo_pose`, `tracker`,
+    `motion` as a detector, `ipcam.sdk`, `ipcam.testing` (M2.5). **In
+    progress (M2.5):** `ipcam new` ([D-015](../decisions.md#d-015)). **Planned:** `yolo_pose`, `tracker`,
     `fall_detection`, `replay` (M3); privacy mode (M5).
 
 The Python service in this repo. One process, one worker thread per camera.
@@ -27,8 +27,8 @@ src/ipcam/
 ├── app.py           # notifier/dispatcher wiring
 ├── logs.py          # logging with secret redaction
 ├── cli.py           # run / check-config / test-notify / plugins (+ new, replay)
-├── sdk/             # M2.5: stable public API for components (annotations, helpers)
-├── testing/         # M2.5: fakes + contract tests for contributors
+├── sdk/             # stable public API for components (annotations, SustainedSignal, DailyWindow)
+├── testing/         # fakes + contract tests for contributors (needs ipcam[testing])
 ├── gateways/        # mediamtx, static (go2rtc later)
 ├── sources/         # opencv (RTSP/HTTP/file)
 ├── detectors/       # motion; M3: yolo_pose, rtmo_pose, tracker
@@ -110,7 +110,7 @@ an OpenAPI schema at `/openapi.json` and **Swagger UI at `/docs`** (use the
 | Method & path | Auth | Purpose |
 |---|---|---|
 | `GET /health` | public | `ok`/`degraded` plus per-camera `connected`, frame age and `analysis_failing_s` (Docker health check). `degraded` if a camera is disconnected or its analysis has been failing for longer than `heartbeat.max_frame_age_s` |
-| `GET /cameras` | token | Cameras with live state: gateway readiness, frames analysed, last frame and motion, last error (stream or failing detector), reconnects, detectors, plugins |
+| `GET /cameras` | token | Cameras with live state: gateway readiness, frames analysed, last frame, last error (stream, or failing detectors / plugins; secrets masked), reconnects, plugins, and `detectors`: each instance's status, e.g. `{"motion": {"ratio": 0.0, "moving": false, "last_moving": "…"}}` |
 | `GET /cameras/{id}/snapshot` | token | Latest analysed frame as JPEG (`503` until the first frame) |
 | `GET /events?limit=&camera=` | token | Recent events (`ipcam.event/v1`) with delivery outcome, newest first |
 | `POST /notify/test` | token | Same as `ipcam test-notify`; optional `severity`, `notifiers`, `snapshot` |
@@ -130,7 +130,7 @@ Every `interval_s` (60 s), ipcam reports to a Healthchecks.io-style ping URL
 |---|---|
 | every camera analysed a frame within `max_frame_age_s` (120 s) | `POST <url>` — healthy |
 | any camera stale | `POST <url>/fail` with the stale cameras and their last error — **immediate** alert |
-| any camera's analysis failing — a detector or plugin raised on every analysed frame for longer than `max_frame_age_s` | `POST <url>/fail` with `camera X: analysis failing for Ns: <last_error>` — **immediate** alert, because its alerts can no longer fire |
+| any camera's analysis failing — a detector or plugin raised on every analysed frame for longer than `max_frame_age_s` | `POST <url>/fail` with `camera X: analysis failing for Ns: <last_error>` — **immediate** alert, because its alerts can no longer fire. Values from `${ENV}` and URL logins in the error are masked (`***`) |
 | ipcam, server, power or internet down | nothing — the service alerts after its grace period |
 
 During the first `max_frame_age_s` after start, failures are not reported so

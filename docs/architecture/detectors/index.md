@@ -3,9 +3,8 @@
 !!! info "Status"
     **Built (M2.5):** the detector stage, typed annotations on an immutable
     `Frame`, startup wiring checks, and `motion` as the first detector
-    ([D-015](../decisions.md#d-015)). The public import path `ipcam.sdk`
-    arrives with the SDK (M2.5b); until then the same names live in
-    `ipcam.frames`, `ipcam.annotations` and `ipcam.detectors`.
+    ([D-015](../decisions.md#d-015)), imported from `ipcam.sdk`; contract
+    tests in `ipcam.testing`.
     **Planned (M3):** pose detectors and `tracker`.
 
 Detectors turn pixels into **facts about the frame**: how much changed, where
@@ -94,6 +93,7 @@ class MotionDetector(Detector):
 | `detect(frame)` | Returns exactly the keys in `provides`. A missing or extra key is a bug reported by the stage and caught by the contract tests. |
 | Options | Explicit keyword arguments filled from config, as for every component. |
 | `reset()` | Clears internal state after a stream reconnect (backgrounds, tracks). |
+| `status()` | Optional: a small JSON-serialisable dict shown per instance in `/cameras` (e.g. `motion`: `ratio`, `moving`, `last_moving`). Called after every frame, so keep it cheap. |
 | Failure | A detector that raises (or returns other keys or types than it declared) is logged once per distinct error. Its keys are absent for that frame, so detectors and plugins that require them skip the frame, and the camera keeps running. While it keeps failing, `/cameras` shows `last_error: "detector <name>: <error>"`; the first healthy frame clears it and logs a recovery. If any detector or plugin fails on every analysed frame for longer than `heartbeat.max_frame_age_s`, the heartbeat reports `/fail` and `/health` is `degraded`, because the camera's alerts can no longer fire. |
 | Purity | Heavy runtimes (OpenVINO, PyTorch) are imported **inside** the detector module, never by the core, and live in optional extras. |
 
