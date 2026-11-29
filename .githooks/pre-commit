@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Refuse commits on main and commits that leak credentials.
+# Enabled by `uv run task hooks` (git config core.hooksPath .githooks).
+set -euo pipefail
+
+branch="$(git symbolic-ref --quiet --short HEAD || true)"
+if [[ "$branch" == "main" ]]; then
+    cat >&2 <<'EOF'
+error: direct commits to main are blocked.
+       Work on a feature branch and open a pull request:
+         git switch -c feat/<short-name>
+EOF
+    exit 1
+fi
+
+PATH="$(go env GOPATH 2>/dev/null || echo "$HOME/go")/bin:$PATH"
+if command -v betterleaks >/dev/null 2>&1; then
+    scripts/scan-secrets.sh
+else
+    echo "warning: betterleaks not installed; skipping secret scan (run 'uv run task tools')" >&2
+fi

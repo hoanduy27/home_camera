@@ -1,0 +1,100 @@
+# Decisions
+
+Short architecture decision records. Newest last. Never edit a decided record's
+substance — supersede it with a new one.
+
+## D-001 — Run YOLO-pose via OpenVINO in production { #d-001 }
+
+- **Status:** proposed (2026-11-29)
+- **Context:** the target server is a small always-on machine whose RAM is
+  shared with Frigate and Home Assistant, often with an Intel iGPU and no
+  CUDA. `ultralytics` pulls in PyTorch (GBs on disk, ~1 GB+ RAM).
+- **Decision:** use YOLO-pose as the model; export once with `ultralytics` on a
+  dev machine; the server runs the OpenVINO IR. Both are pose backends, so
+  either can be selected in config.
+- **Consequences:** small footprint and iGPU acceleration on Intel hosts; an
+  extra export step. Hosts with other accelerators pick another backend.
+  Ultralytics weights are AGPL-3.0 — fine for private use; revisit
+  (e.g. RTMPose, Apache-2.0) if the repo is published under another licence.
+
+## D-002 — ipcam reads Frigate's go2rtc restream { #d-002 }
+
+- **Status:** superseded by [D-005](#d-005) (2026-11-29)
+- **Context:** cameras — especially phones and cheap IP cameras — have
+  limited CPU, Wi-Fi and power; every extra client adds load.
+- **Decision:** ipcam consumes the Frigate restream, not the camera directly.
+- **Consequences:** ipcam depends on Frigate being up; the heartbeat covers
+  that failure.
+
+## D-003 — All services as Docker containers { #d-003 }
+
+- **Status:** proposed (2026-11-29)
+- **Decision:** Frigate, Home Assistant and ipcam in one docker-compose stack;
+  no HA OS VM.
+- **Consequences:** lower RAM; HA add-ons unavailable (use standalone
+  containers instead).
+
+## D-004 — Tailscale over Cloudflare Access { #d-004 }
+
+- **Status:** accepted (2026-11-29)
+- **Decision:** Tailscale with Google sign-in, node shared with invited
+  family only; no port forwarding.
+- **Consequences:** each family phone needs the Tailscale app; Cloudflare
+  Access rejected because it works poorly with the HA mobile app.
+
+## D-005 — MediaMTX gateway on the home machine { #d-005 }
+
+- **Status:** accepted (2026-11-29)
+- **Context:** the system must accept any camera (phones, IP cameras, ONVIF,
+  cameras off the home network), and analysis must not depend on camera type
+  or on Frigate. Analysis runs on a home machine, not the cloud: video stays
+  in the house, no upload bandwidth, local accelerator available.
+- **Decision:** a media gateway separates cameras from consumers. MediaMTX is
+  the default: it pulls RTSP/HTTP from LAN cameras and accepts SRT/WHIP/RTSP
+  pushes from remote cameras over Tailscale, exposing `rtsp://gw/<camera_id>`.
+  ipcam talks to it through a `MediaGateway` registry so go2rtc can be added
+  as another backend. Frigate becomes an optional reader.
+- **Consequences:** one more container; standard protocols only (no custom
+  video protocol). Supersedes D-002.
+
+## D-006 — Versioned camera catalog and event schema { #d-006 }
+
+- **Status:** accepted (2026-11-29)
+- **Decision:** the only formats we define are a camera catalog (single
+  source of truth for gateway/Frigate/ipcam config) and the
+  `ipcam.event/v1` JSON event schema. See
+  [Media gateway & protocols](media-gateway.md#our-own-formats).
+- **Consequences:** consumers (HA, MQTT subscribers) can rely on a stable
+  contract; breaking changes need a version bump.
+
+## D-007 — Credential-leak scanning with betterleaks { #d-007 }
+
+- **Status:** accepted (2026-11-29)
+- **Context:** the project handles camera passwords, bot tokens, webhook IDs
+  and Healthchecks URLs.
+- **Decision:** `task secrets` scans every file git would commit with
+  betterleaks (pinned version, installed by `task tools`) and is part of
+  `task check`; `task secrets:history` scans all commits.
+- **Consequences:** needs Go to install the scanner; false positives are
+  silenced by fingerprint in `.betterleaksignore`, never by disabling rules
+  wholesale.
+
+## D-008 — Feature branches, protected `main`, CI on every PR { #d-008 }
+
+- **Status:** accepted (2026-11-29)
+- **Decision:** no direct commits or pushes to `main`; work lands through
+  PRs from `feat/…`/`fix/…`/`docs/…`/`chore/…` branches. Local git hooks
+  (`.githooks/`) block commits and pushes on `main`; GitHub branch
+  protection requires the CI checks (credential scan, lint, unit tests on
+  3.12/3.13, docs build) to pass before merging.
+- **Consequences:** every change is reviewed by CI; the initial commit on
+  `main` was the only direct one.
+
+## D-009 — FastAPI with OpenAPI/Swagger for ipcam's REST API { #d-009 }
+
+- **Status:** accepted (2026-11-29), to be built in M2
+- **Decision:** ipcam's HTTP API uses FastAPI so the OpenAPI schema and
+  Swagger UI (`/docs`) are generated from typed models and stay in sync with
+  the code.
+- **Consequences:** adds FastAPI + an ASGI server (uvicorn) as runtime
+  dependencies.

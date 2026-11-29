@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Refuse pushes that update main directly; changes reach main through PRs.
+set -euo pipefail
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+    if [[ "$remote_ref" == "refs/heads/main" ]]; then
+        echo "error: pushing to main is blocked; push a feature branch and open a PR." >&2
+        exit 1
+    fi
+done

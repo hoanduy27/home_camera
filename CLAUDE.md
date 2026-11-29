@@ -1,0 +1,128 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and humans) working in this repository.
+
+## Project
+
+`ipcam` — ambient home safety monitoring for an elderly household: camera-based
+fall detection, inactivity alerts and "they're up" notifications, delivered to
+family phones. Stack: Frigate (NVR + person detection) → **ipcam** (this repo,
+Python analysis plugins + alert dispatch) → Home Assistant (accounts, push,
+escalation) with Tailscale for remote access. Read
+`docs/architecture/index.md` for the full picture and
+`docs/progress/index.md` for what exists today.
+
+This is safety-relevant software for real people. Prefer failing loudly over
+failing silently; never weaken an alert path to make a test pass.
+
+## Commands
+
+```sh
+uv sync                      # set up .venv (task itself is a dev dep: go-task-bin)
+uv run task tools            # once: install betterleaks (needs Go)
+uv run task fmt              # ruff format + ruff check --fix
+uv run task lint             # ruff format --check + ruff check
+uv run task test             # pytest + coverage (gate: 90 % branch)
+uv run task secrets          # betterleaks credential-leak scan of committable files
+uv run task docs:build       # zensical build — must succeed
+uv run task check            # secrets + lint + test + docs: run before declaring done
+```
+Add dependencies with `uv add` / `uv add --group dev`; never edit `uv.lock` by
+hand or use pip.
+
+## Layout
+
+- `src/ipcam/` — package (src layout). Planned modules: `registry`, `events`,
+  `config`, `dispatcher`, `pipeline`, `heartbeat`, `cli`, and subpackages
+  `sources/`, `pose/`, `plugins/`, `notifiers/`.
+- `tests/` — pytest, mirrors the package structure.
+- `docs/` — Zensical site (`zensical.toml`): `architecture/`, `progress/`,
+  `caveats.md`, `development.md`.
+
+## Code conventions
+
+- Python ≥ 3.12, full type annotations, Google-style docstrings.
+- Ruff runs with `select = ["ALL"]`. Fix the code rather than adding `noqa`;
+  if a suppression is truly needed, use a specific code with a reason
+  comment. Do not loosen `pyproject.toml` rules without asking.
+- **Registry pattern:** gateways, sources, plugins, pose backends and notifiers register
+  via a decorator on the shared `Registry[T]`; third-party ones via entry points
+  (`ipcam.gateways`, `ipcam.sources`, `ipcam.plugins`, `ipcam.pose`,
+  `ipcam.notifiers`).
+  Constructors take explicit keyword arguments (no `**kwargs`) so config typos
+  fail at startup.
+- Keep detection logic **pure** (e.g. `FallAnalyzer` takes timestamps +
+  keypoints) so it is unit-testable without models or video.
+- Secrets only via `${ENV}` in YAML config, never committed. **Never log
+  URLs or values containing tokens/passwords.** `task secrets` must pass;
+  silence a genuine false positive by fingerprint in `.betterleaksignore`,
+  never by disabling rules. Test fixtures use obviously fake values.
+- **REST APIs are documented with OpenAPI/Swagger.** Any HTTP API ipcam
+  exposes is built with FastAPI (typed request/response models), so the
+  OpenAPI schema and Swagger UI (`/docs`) are generated from the code. Every
+  endpoint has a summary, response models and error responses; tests assert
+  the schema is served.
+- Camera/stream credentials are separate fields (`username`, `password`),
+  never embedded in URLs in config; code URL-encodes them when building
+  stream URLs. Document new variables in `.env.example`.
+- No heavy runtime deps on the server: PyTorch/`ultralytics` belong in an
+  optional extra or dev group, not core dependencies (decision D-001).
+
+## Testing
+
+- Every behaviour change ships with unit tests; new code keeps the coverage
+  gate green. Tests must be deterministic: inject clocks, no real network,
+  no sleeping.
+- Tests needing models or real video are marked `@pytest.mark.slow`.
+- Warnings are errors (`filterwarnings = ["error"]`).
+
+## Documentation rules (mandatory)
+
+Docs are part of every change, not an afterthought. A change is not done until:
+
+1. **Progress is updated.** Every change set adds a dated entry to
+   `docs/progress/changelog.md` (newest first: what changed, why, which
+   milestone). If it changes a milestone's status or resolves/opens a
+   question, update the table and *Open questions* in
+   `docs/progress/index.md`.
+2. **Architecture reflects reality.** If a change adds, removes or alters a
+   component, interface, data flow, config key or runtime dependency, update
+   the matching page under `docs/architecture/` — the overview for anything
+   cross-cutting, the deep-dive page for details. Update a page's
+   `Status` admonition when its component moves from planned to built.
+3. **Decisions are recorded.** A choice between alternatives (library,
+   runtime, protocol, deployment) gets a new `D-NNN` entry in
+   `docs/architecture/decisions.md`. Never rewrite a decided record;
+   supersede it with a new one.
+4. **New pages are in the nav** (`zensical.toml`) and `task docs:build`
+   passes.
+
+Architecture pages: overview = brief tech stack and how components work
+together; deep dives = details for the curious (algorithms, thresholds,
+interfaces).
+
+**Stay hardware-agnostic.** The system must work with any video source (IP
+camera, phone app, ONVIF device, …) and any Linux host. Docs describe roles
+and requirements ("a camera that streams RTSP", "an Intel iGPU, if present"),
+not specific models. Concrete devices (the J7 Prime phone, the Inspiron
+laptop) appear **only** in `docs/architecture/example-setup.md`, as examples.
+The same applies to code: no device-specific URLs, paths or assumptions
+outside example configs.
+
+## Git workflow
+
+- Remote: `origin` = https://github.com/hoanduy27/home_camera (public).
+- Commits and pushes go through the **`hoanduy27`** GitHub account (identity
+  pinned in `.git/config`). Never use the `duyngtr` account; check
+  `gh auth status` before any `gh` operation.
+- **Never commit or push to `main`.** All work happens on a branch named
+  `feat/…`, `fix/…`, `docs/…` or `chore/…`, and reaches `main` only through a
+  pull request. The repo hooks (`uv run task hooks`) block commits on `main`
+  and pushes to `main`; GitHub branch protection enforces the same remotely.
+  Never bypass them (`--no-verify`, force-push).
+- Every PR to `main` must pass CI (`.github/workflows/ci.yml`): credential
+  scan (files + history), lint, unit tests on Python 3.12 and 3.13, docs
+  build. Run `uv run task check` locally before pushing.
+- Commit or open PRs only when asked. Never merge a PR yourself.
+- One logical change per commit; conventional-style subjects
+  (`feat(notifiers): …`, `docs: …`). Update Progress in the same PR.

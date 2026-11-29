@@ -1,0 +1,106 @@
+[project]
+name = "ipcam"
+version = "0.1.0"
+description = "Ambient home safety monitoring: camera analysis plugins (fall, inactivity, activity) with pluggable notifiers."
+readme = "README.md"
+authors = [{ name = "hoanduy27", email = "hoanduy27@gmail.com" }]
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+ipcam = "ipcam.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9.24,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "go-task-bin>=3.54.0",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.17.6",
+]
+docs = [
+    "zensical>=0.1.4",
+]
+
+[tool.uv]
+default-groups = ["dev", "docs"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "D203",   # conflicts with D211
+    "D213",   # conflicts with D212
+    "COM812", # conflicts with the formatter
+    "ISC001", # conflicts with the formatter
+    "TD002",  # TODO author not required
+    "TD003",  # TODO issue link not required
+    "FIX002", # allow TODOs
+    "CPY001", # no per-file copyright headers
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S101",    # assert is the point of tests
+    "D",       # no docstrings required in tests
+    "PLR2004", # magic values are fine in assertions
+    "ANN",     # no annotations required in tests
+    "SLF001",  # tests may poke private members
+    "INP001",  # tests/ is not a package
+    "S105",    # fake credentials are test fixtures
+    "S106",
+    "ARG001",  # test doubles match real signatures
+    "ARG005",
+    "EM101",   # inline exception messages are fine in tests
+    "TRY003",
+    "TRY301",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+docstring-code-format = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--import-mode=importlib",
+]
+xfail_strict = true
+filterwarnings = ["error"]
+markers = [
+    "slow: tests that need models or real video (deselect with -m 'not slow')",
+]
+
+[tool.coverage.run]
+source = ["ipcam"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 90
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]
