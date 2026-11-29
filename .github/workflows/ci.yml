@@ -88,9 +88,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Validate compose file
         run: |
-          sed -E 's/^([A-Z_]*PASSWORD)=$/\1=ci-dummy/' .env.example > .env
+          sed -E 's/^([A-Z_]*PASSWORD)=$/\1=ci-dummy/; s/^(IPCAM_API_TOKEN)=$/\1=ci-dummy-token-0123456789/' .env.example > .env
           touch config.yaml
-          docker compose --profile nvr --profile cli config -q
+          docker compose --profile nvr config -q
       - name: Build image
         run: docker build -t ipcam:ci .
       - name: Smoke test

@@ -78,10 +78,10 @@ tasks:
 
   docker:config:
     desc: Validate docker-compose.yml against .env
-    cmds: [docker compose --profile nvr --profile cli config -q]
+    cmds: [docker compose --profile nvr config -q]
 
   docker:up:
-    desc: Start the stack (gateway + Home Assistant; add --profile nvr for Frigate)
+    desc: Start the stack (gateway, ipcam, Home Assistant; add --profile nvr for Frigate)
     cmds:
       - "docker compose up -d {{.CLI_ARGS}}"
 

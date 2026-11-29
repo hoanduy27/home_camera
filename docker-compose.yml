@@ -1,10 +1,8 @@
 # Home-machine stack. Secrets come from .env (copy .env.example).
 #
-#   docker compose up -d                       # gateway + Home Assistant
+#   docker compose up -d                       # gateway, ipcam, Home Assistant
 #   docker compose --profile nvr up -d         # ... plus Frigate
 #   docker compose run --rm ipcam test-notify  # send a test alert
-#
-# ipcam has no long-running service yet (arrives in M2), so it runs on demand.
 
 name: ipcam
 
@@ -44,12 +42,25 @@ services:
       - "8123:8123"
 
   ipcam:
+    <<: *restart
     build: .
     image: ipcam:local
-    profiles: [cli]          # on-demand until `ipcam run` exists (M2)
+    command: ["run"]
     env_file: .env
     volumes:
       - ./config.yaml:/config/config.yaml:ro
+    ports:
+      - "8000:8000"         # REST API + Swagger UI (/docs); token-protected
+    healthcheck:            # /health is public and cheap
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
     depends_on:
       - mediamtx
 

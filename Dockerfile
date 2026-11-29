@@ -39,6 +39,6 @@ ENV PATH=/app/.venv/bin:$PATH \
 
 USER ipcam
 WORKDIR /app
+EXPOSE 8000
 ENTRYPOINT ["ipcam"]
-# Until the long-running `run` command lands (M2), default to validating config.
-CMD ["check-config"]
+CMD ["run"]
