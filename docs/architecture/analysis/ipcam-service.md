@@ -5,8 +5,9 @@
     gateways, sources, motion detection, `first_activity` and `inactivity`
     plugins, camera workers, heartbeat, REST API (M2); detector stage with
     `motion` as a detector, `ipcam.sdk`, `ipcam.testing`, `ipcam new`
-    (M2.5, [D-015](../decisions.md#d-015)). **Planned:** `yolo_pose`, `tracker`,
-    `fall_detection`, `replay` (M3); privacy mode (M5).
+    (M2.5, [D-015](../decisions.md#d-015)); pose detectors, `tracker`,
+    `fall_detection`, `ipcam replay` (M3). **Planned:** choosing the default
+    pose model by measurement (M3); privacy mode (M5).
 
 The Python service in this repo. One process, one worker thread per camera.
 
@@ -26,14 +27,15 @@ src/ipcam/
 ├── api.py           # FastAPI app (Swagger at /docs)
 ├── app.py           # notifier/dispatcher wiring
 ├── logs.py          # logging with secret redaction
-├── cli.py           # run / check-config / test-notify / plugins / new (+ replay in M3)
+├── cli.py           # run / check-config / test-notify / plugins / new / replay
+├── replay.py        # `ipcam replay`: clips through a camera's pipeline, labels, scoring
 ├── scaffold.py      # `ipcam new`: renders templates/<kind>/ into this repo or a package
 ├── sdk/             # stable public API for components (annotations, SustainedSignal, DailyWindow)
 ├── testing/         # fakes + contract tests for contributors (needs ipcam[testing])
 ├── gateways/        # mediamtx, static (go2rtc later)
 ├── sources/         # opencv (RTSP/HTTP/file)
-├── detectors/       # motion; M3: yolo_pose, rtmo_pose, tracker
-├── plugins/         # first_activity, inactivity; M3: fall_detection
+├── detectors/       # motion, yolo_pose, yolo_pose_ultralytics, rtmo_pose, tracker
+├── plugins/         # first_activity, inactivity, fall_detection
 └── notifiers/       # log, ntfy, homeassistant, telegram
 ```
 
@@ -46,8 +48,8 @@ pose-backend registry into the general detector registry):
 |---|---|---|
 | gateways | `ipcam.gateways` | `mediamtx`, `static` |
 | sources | `ipcam.sources` | `opencv` |
-| plugins | `ipcam.plugins` | `first_activity`, `inactivity` (`fall_detection` in M3) |
-| [detectors](../detectors/index.md) | `ipcam.detectors` | M2.5: `motion`; M3: `yolo_pose`, `yolo_pose_ultralytics`, `tracker` |
+| plugins | `ipcam.plugins` | `first_activity`, `inactivity`, `fall_detection` |
+| [detectors](../detectors/index.md) | `ipcam.detectors` | `motion`, `yolo_pose`, `yolo_pose_ultralytics`, `rtmo_pose`, `tracker` |
 | notifiers | `ipcam.notifiers` | `log`, `ntfy`, `homeassistant`, `telegram` |
 
 Components register themselves with a decorator

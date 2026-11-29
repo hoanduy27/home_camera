@@ -5,6 +5,33 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M3 code: pose, tracking, fall detection, replay.**
+    - Three pose detectors provide `PEOPLE`. `yolo_pose` runs on OpenVINO and
+      `yolo_pose_ultralytics` on PyTorch; they share one YOLO-pose decoder.
+      `rtmo_pose` (RTMO, Apache-2.0) runs on OpenVINO or ONNX Runtime, with a
+      decoder matching rtmlib's conventions. Both decoders are pure NumPy,
+      tested with synthetic tensors. Runtimes are optional extras
+      (`openvino`, `onnxruntime`, `ultralytics`), imported only when
+      configured. No weights are shipped and no default model is chosen; the
+      model path comes from config.
+    - The `tracker` follows people with greedy IoU matching, with keypoints
+      breaking ties. It keeps a track through `max_missed_s` of missed
+      detections.
+    - The pure `FallAnalyzer` and the `fall_detection` plugin: a sudden hip
+      drop followed by a lying posture is suspected, staying down for
+      `confirm_s` confirms, and getting up recovers. Missing detections never
+      reset the timer. Tests cover sitting down quickly, lying down slowly, a
+      raised sofa, two people with one falling, and recovery. One false alarm
+      is known by design: dropping quickly onto a floor-level bed.
+    - The stage times every detector; `/cameras` shows `ms_mean` / `ms_p95`.
+    - `ipcam replay` runs clips through a camera's pipeline and scores them
+      against versioned labels (`--expect`), with a summary table, `--json`
+      output and per-detector cost.
+    - The image takes `--build-arg EXTRAS=openvino`, and
+      `deploy/pose/compose.override.yaml` mounts the models read-only.
+    - The pose page explains how to get each model.
+    - The vocabulary in `ipcam.sdk.annotations` grows
+      ([D-017](../architecture/decisions.md#d-017)).
 - **M2.5 done (integration).** On the real camera through MediaMTX, "they're
   up" and inactivity fired live with the detector stage. A scripted clip gave
   the same events at the same media-time offsets in the M2, M2.5a, M2.5b and

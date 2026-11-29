@@ -203,3 +203,23 @@ substance — supersede it with a new one.
   `Registry.unregister()` and `ipcam.testing.registered()` are new helpers
   too, but `Registry` is exported as a type, not for third-party mutation;
   `registered()` lives in the test kit.
+
+## D-017 — `PEOPLE` / `TRACKS` vocabulary in `ipcam.sdk.annotations` { #d-017 }
+
+- **Status:** accepted (2026-11-30)
+- **Context:** M3 adds the pose and tracker facts that
+  [D-015](#d-015)'s vocabulary table planned. They change the SDK, so they
+  are recorded.
+- **Decision:** `ipcam.sdk.annotations` exports `PEOPLE` (`tuple[Person, ...]`)
+  and `TRACKS` (`tuple[Track, ...]`), with `Person`, `Track`, `Keypoint`
+  (COCO-17 indices) and `KEYPOINT_COUNT`.
+    - `Person` holds a box `(x1, y1, x2, y2)` in frame pixels, a score,
+      `keypoints` (17 × 2) and `keypoint_scores` (17). The arrays are
+      read-only.
+    - `Track` holds `track_id`, the latest `person`, `first_seen`,
+      `last_seen` and `matched`.
+    - Detector `status()` keys `ms_mean` and `ms_p95` are reserved: the
+      stage sets them.
+- **Consequences:** any pose model that outputs COCO-17 keypoints can
+  provide `PEOPLE` without plugin changes. `ipcam.testing.make_person()`
+  builds standing or lying skeletons for tests.

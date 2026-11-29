@@ -4,8 +4,10 @@
     **Built (M2.5):** the detector stage, typed annotations on an immutable
     `Frame`, startup wiring checks, and `motion` as the first detector
     ([D-015](../decisions.md#d-015)), imported from `ipcam.sdk`; contract
-    tests in `ipcam.testing`.
-    **Planned (M3):** pose detectors and `tracker`.
+    tests in `ipcam.testing`. **Built (M3):** the pose detectors
+    (`yolo_pose`, `yolo_pose_ultralytics`, `rtmo_pose`) and `tracker`, with
+    per-detector timing. **Not yet chosen:** the default pose model, decided by
+    measurement on replays and live.
 
 Detectors turn pixels into **facts about the frame**: how much changed, where
 people are, their keypoints, which person is which across frames, how things
@@ -53,8 +55,8 @@ people = frame.get(ann.PEOPLE, ())  # optional read with a default
 | Key | Type | Produced by |
 |---|---|---|
 | `MOTION` | `Motion(ratio, moving, mask_bbox)` | `motion` |
-| `PEOPLE` | `tuple[Person, ...]`: box, score, 17 COCO keypoints (+ scores) | `yolo_pose`, `rtmo_pose` (M3) |
-| `TRACKS` | `tuple[Track, ...]`: stable `track_id`, `Person`, age, last seen | `tracker` (M3) |
+| `PEOPLE` | `tuple[Person, ...]`: `box` (x1, y1, x2, y2), `score`, `keypoints` (17 × 2, read-only) and `keypoint_scores`, indexed by `Keypoint` (COCO-17) | `yolo_pose`, `yolo_pose_ultralytics`, `rtmo_pose` |
+| `TRACKS` | `tuple[Track, ...]`: `track_id`, latest `person`, `first_seen`, `last_seen`, `matched` (false while missing) | `tracker` |
 | `FLOW` | `Flow(magnitude, global_shift)` | optical flow (after M3) |
 
 Contributors may define new keys in their own packages; the vocabulary is
@@ -94,6 +96,7 @@ class MotionDetector(Detector):
 | Options | Explicit keyword arguments filled from config, as for every component. |
 | `reset()` | Clears internal state after a stream reconnect (backgrounds, tracks). |
 | `status()` | Optional: a small JSON-serialisable dict shown per instance in `/cameras` (e.g. `motion`: `ratio`, `moving`, `last_moving`). Called after every frame, so keep it cheap. |
+| Cost | The stage times every `detect` call; `/cameras` adds `ms_mean` and `ms_p95` over the last 100 analysed frames to each detector's entry, and `ipcam replay` prints them for whole clips. |
 | Failure | A detector that raises (or returns other keys or types than it declared) is logged once per distinct error. Its keys are absent for that frame, so detectors and plugins that require them skip the frame, and the camera keeps running. While it keeps failing, `/cameras` shows `last_error: "detector <name>: <error>"`; the first healthy frame clears it and logs a recovery. If any detector or plugin fails on every analysed frame for longer than `heartbeat.max_frame_age_s`, the heartbeat reports `/fail` and `/health` is `degraded`, because the camera's alerts can no longer fire. |
 | Purity | Heavy runtimes (OpenVINO, PyTorch) are imported **inside** the detector module, never by the core, and live in optional extras. |
 
@@ -133,7 +136,7 @@ silent fallback).
 | Detector | Provides | Requires | Milestone | Page |
 |---|---|---|---|---|
 | `motion` | `MOTION` | — | M2.5 (moved from the core) | [Motion](motion.md) |
-| `yolo_pose`, `rtmo_pose` | `PEOPLE` | — | M3 | [Pose](pose.md) |
+| `yolo_pose`, `yolo_pose_ultralytics`, `rtmo_pose` | `PEOPLE` | — | M3 | [Pose](pose.md) |
 | `tracker` | `TRACKS` | `PEOPLE` | M3 | [Tracker](tracker.md) |
 | optical flow | `FLOW` | — | after M3 (D-014) | — |
 

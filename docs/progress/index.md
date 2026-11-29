@@ -13,7 +13,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 | M1 | Core + alert path: registry, events (`ipcam.event/v1`), config, dispatcher, notifiers, `test-notify` | ✅ test alert received via ntfy (2026-11-29) | A test alert reaches a phone |
 | M2 | Pipeline: gateways (MediaMTX), sources, camera workers, motion / first activity, inactivity, heartbeat, REST API (FastAPI + Swagger) | ✅ live alerts received via ntfy (2026-11-30) | Live camera produces "they're up" and inactivity alerts |
 | M2.5 | Contributor toolkit: detector stage (motion as first detector), plugin `requires`, `ipcam.sdk`, `ipcam.testing` contract tests, `ipcam new`, example external package ([D-015](../architecture/decisions.md#d-015)) | ✅ integrated 2026-11-30: live alerts unchanged, example package discovered | Live alerts unchanged on the real camera after the refactor; example package discovered and tested in CI |
-| M3 | Fall detection: `yolo_pose` + `tracker` detectors, `FallAnalyzer` / `fall_detection` plugin, `ipcam replay` with labelled clips | ⏳ | Unit tests + staged falls detected on replay and live, with false alarms counted on normal-activity clips |
+| M3 | Fall detection: `yolo_pose` + `tracker` detectors, `FallAnalyzer` / `fall_detection` plugin, `ipcam replay` with labelled clips | 🚧 code done; replay, live and model choice pending | Unit tests + staged falls detected on replay and live, with false alarms counted on normal-activity clips |
 | M4 | Deployment: compose (MediaMTX, ipcam, HA, optional Frigate), host hardening, Tailscale + HA setup docs | 🚧 compose + image done | Running 24/7 on the server |
 | M5 | HA side: actionable alerts, escalation, privacy mode, dashboard | ⏳ | Family onboarded |
 
@@ -54,16 +54,19 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 
 ## M3 checklist
 
-- [ ] Pose detectors providing `PEOPLE`: `yolo_pose` (OpenVINO),
+- [x] Pose detectors providing `PEOPLE`: `yolo_pose` (OpenVINO),
   `yolo_pose_ultralytics`, and `rtmo_pose` (Apache-2.0); one tested
   decoder per model family; runtimes as optional extras
 - [ ] Pose models compared on replays and live (accuracy, false alarms,
   cost); the default recorded as a decision
-- [ ] `tracker` detector (IoU + keypoints, tolerant of missed detections)
-- [ ] `FallAnalyzer` (pure, per track) + `fall_detection` plugin
-- [ ] `ipcam replay <clip>` with `--expect labels.yaml` scoring
+- [x] `tracker` detector (IoU + keypoints, tolerant of missed detections)
+- [x] `FallAnalyzer` (pure, per track) + `fall_detection` plugin
+- [x] `ipcam replay <clip>` with `--expect labels.yaml` scoring (per-clip and
+  total table, `--json`, per-detector timings)
+- [x] Per-detector cost in `/cameras` (`ms_mean`, `ms_p95`) and in replays
 - [ ] Image with the OpenVINO extra; model mounted read-only; per-frame cost
-  measured on the real host
+  measured on the real host (build arg `EXTRAS` and
+  `deploy/pose/compose.override.yaml` done; measurement pending)
 - [ ] Staged falls + normal-activity clips recorded (kept out of the repo),
   replayed and scored
 - [ ] Live, together with the user (as in M2): a staged fall reaches the
