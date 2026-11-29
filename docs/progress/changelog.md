@@ -5,6 +5,10 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **Registry auto-discovery.** Registries import every module of their
+  package on first use, so built-ins are found purely through their
+  `@register` decorators (the hardcoded module list is gone); registries
+  track themselves for `ipcam plugins`.
 - **Licence.** Apache-2.0 (D-010).
 - **M1 — core alert path.** `Registry[T]` (decorator + lazy entry points,
   option checking), `Event`/`Severity` with the `ipcam.event/v1` JSON form,

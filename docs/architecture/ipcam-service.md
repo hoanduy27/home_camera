@@ -34,8 +34,21 @@ Five registries share one generic implementation:
 | pose backends | `ipcam.pose` | `yolo_openvino`, `yolo_ultralytics` |
 | notifiers | `ipcam.notifiers` | `log`, `ntfy`, `homeassistant`, `telegram` |
 
-Built-ins register with a decorator (`@plugins.register("inactivity")`).
+Components register themselves with a decorator
+(`@plugins.register("inactivity")`); **nothing lists them**. Each registry
+knows its package (e.g. `ipcam.notifiers`) and, on first use, imports every
+module in it that does not start with `_`, which runs the decorators. Adding
+a built-in is just adding a module. Registries also track themselves, so
+`ipcam plugins` lists every registry without a hardcoded table.
+
 External packages declare entry points and are loaded lazily on first lookup.
+
+```python
+# src/ipcam/notifiers/pushover.py — no other file changes needed
+@notifiers.register("pushover")
+class PushoverNotifier(HttpNotifier):
+    def __init__(self, *, user_key: str, app_token: str) -> None: ...
+```
 Constructors take **explicit keyword arguments**, so a typo in the YAML config
 fails at startup instead of being silently ignored.
 

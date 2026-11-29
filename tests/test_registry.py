@@ -1,3 +1,5 @@
+import importlib
+import sys
 from importlib.metadata import EntryPoint
 
 import pytest
@@ -74,9 +76,41 @@ def test_contains(registry):
     assert "other" not in registry
 
 
-def test_builtins_are_imported_on_first_use():
-    reg: Registry[object] = Registry("thing", builtins=("json",))
-    assert reg.names() == []  # importing json registers nothing, but must not fail
+@pytest.fixture
+def fake_package(tmp_path, monkeypatch):
+    """A throwaway package whose modules self-register; no list of them anywhere."""
+    pkg = tmp_path / "ipcam_fakepkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text(
+        "from ipcam.registry import Registry\n"
+        "things = Registry('fake-thing', package='ipcam_fakepkg')\n"
+    )
+    (pkg / "alpha.py").write_text(
+        "from ipcam_fakepkg import things\n@things.register('alpha')\nclass Alpha:\n    pass\n"
+    )
+    (pkg / "beta.py").write_text(
+        "from ipcam_fakepkg import things\n"
+        "@things.register('beta')\n"
+        "def make_beta(*, size: int = 1):\n"
+        "    return ('beta', size)\n"
+    )
+    (pkg / "_private.py").write_text("raise RuntimeError('private modules must not be imported')\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    yield "ipcam_fakepkg"
+    for name in [m for m in sys.modules if m.startswith("ipcam_fakepkg")]:
+        del sys.modules[name]
+
+
+def test_package_modules_are_discovered_without_a_list(fake_package):
+    things = importlib.import_module(fake_package).things
+    assert things.names() == ["alpha", "beta"]
+    assert things.create("beta", size=3) == ("beta", 3)
+
+
+def test_registries_track_themselves(fake_package):
+    things = importlib.import_module(fake_package).things
+    assert Registry.all()["fake-thing"] is things
+    assert list(Registry.all()) == sorted(Registry.all())
 
 
 def test_entry_points_are_listed_and_loaded_lazily(monkeypatch):
