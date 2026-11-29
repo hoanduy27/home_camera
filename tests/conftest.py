@@ -1,9 +1,12 @@
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import numpy as np
 import pytest
 
 from ipcam.events import Event, Severity
+from ipcam.frames import Frame
 from ipcam.notifiers import NotificationError, Notifier
 
 
@@ -65,3 +68,27 @@ class FakeClock:
 @pytest.fixture
 def clock() -> FakeClock:
     return FakeClock()
+
+
+# ---------------------------------------------------------------- frame factory
+FRAME_SHAPE = (120, 160, 3)
+T0 = datetime(2026, 11, 29, 8, 0, tzinfo=UTC)
+
+
+def make_frame(
+    mono: float = 0.0,
+    *,
+    moving: bool = False,
+    camera: str = "livingroom",
+    time: datetime | None = None,
+    image: np.ndarray | None = None,
+) -> Frame:
+    """A frame at monotonic second *mono*; wall time defaults to T0 + mono."""
+    return Frame(
+        camera=camera,
+        image=image if image is not None else np.zeros(FRAME_SHAPE, np.uint8),
+        time=time or T0 + timedelta(seconds=mono),
+        monotonic=mono,
+        motion=1.0 if moving else 0.0,
+        moving=moving,
+    )
