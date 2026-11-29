@@ -5,6 +5,15 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **M1 done.** `ipcam test-notify`, run from the ipcam container on the
+  compose network, delivered a critical test alert with snapshot to a real
+  phone via ntfy. Home Assistant webhook delivery is pending its automation
+  (M5).
+- **Camera tuning findings.** At app defaults (1080p30, ~20 Mbit/s) the phone
+  camera dropped ~250 RTP packets/s on its 2.4 GHz link, and WebRTC viewer
+  lag grew over time. At 960×720 / 15 fps / ~2.5 Mbps setting: 1.55 Mbit/s,
+  zero loss, no lag drift, phone 16 °C cooler. Documented on *Example
+  setup*; generic guidance added to *Deployment*.
 - **Docs: Mermaid viewer.** Every diagram gets zoom in/out, reset and
   fullscreen controls, drag-to-pan, Ctrl/⌘ + wheel and pinch zoom,
   keyboard shortcuts, fit-and-centre in fullscreen, and a CSS fallback where

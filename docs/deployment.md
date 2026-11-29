@@ -75,6 +75,22 @@ gateway.
 To look at a camera yourself: `vlc --rtsp-tcp rtsp://localhost:8554/<camera>`
 and log in with the read credentials.
 
+## Camera stream settings
+
+Analysis samples only a few frames per second, so a modest stream is
+better than a sharp one. A bitrate a camera or Wi-Fi link cannot sustain
+causes packet loss and a **viewer delay that grows over time**. Start from:
+
+- **720p (or 960×720), 10–15 fps, roughly 1.5–3 Mbit/s**, H.264;
+- audio off unless you need it (privacy, and WebRTC audio/video sync adds delay);
+- local recording on the camera off (the server records, if wanted).
+
+Check the result in the gateway: `docker compose logs mediamtx` should show
+no recurring `RTP packets lost` warnings for the camera, and
+`uv run task gateway:test` should pass. See
+[Example setup](architecture/example-setup.md#measured-behaviour-2026-11-29)
+for measured numbers from a phone camera.
+
 ## Adding a camera
 
 1. Add `CAM_<ID>_HOST`, `_PORT`, `_STREAM_PATH`, `_USERNAME`, `_PASSWORD`
