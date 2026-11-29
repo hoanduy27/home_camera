@@ -8,9 +8,14 @@ license-files = ["LICENSE"]
 authors = [{ name = "hoanduy27", email = "hoanduy27@gmail.com" }]
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.165.0",
     "httpx>=0.29.0",
+    "numpy>=2.5.5",
+    "opencv-python-headless>=5.1.0.95",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
+    "tzdata>=2026.6",
+    "uvicorn[standard]>=0.55.0",
 ]
 
 [project.scripts]

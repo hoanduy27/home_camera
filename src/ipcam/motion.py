@@ -1,0 +1,78 @@
+"""Frame-difference motion detection against a slowly adapting background."""
+
+import cv2
+import numpy as np
+
+
+class MotionDetector:
+    """Measure how much of each frame differs from a running-average background.
+
+    Frames are downscaled and blurred first, so sensor noise and compression
+    artefacts do not count as motion. The background adapts slowly
+    (``learning_rate``), absorbing gradual light changes while a person moving
+    still stands out.
+    """
+
+    def __init__(
+        self,
+        *,
+        threshold: int = 25,
+        min_area: float = 0.002,
+        width: int = 320,
+        blur: int = 5,
+        learning_rate: float = 0.05,
+    ) -> None:
+        """Configure the detector.
+
+        Args:
+            threshold: Per-pixel grey-level difference (0-255) that counts as changed.
+            min_area: Fraction of changed pixels at which the frame counts as moving.
+            width: Width frames are downscaled to before comparison.
+            blur: Gaussian blur kernel size (odd; 0 or 1 disables blurring).
+            learning_rate: How fast the background adapts (0..1).
+        """
+        if not 0 < threshold < 256:  # noqa: PLR2004 - grey levels
+            msg = "threshold must be within 1..255"
+            raise ValueError(msg)
+        if not 0 < min_area <= 1:
+            msg = "min_area must be within (0, 1]"
+            raise ValueError(msg)
+        if width < 16:  # noqa: PLR2004 - smaller is meaningless
+            msg = "width must be at least 16"
+            raise ValueError(msg)
+        if not 0 < learning_rate <= 1:
+            msg = "learning_rate must be within (0, 1]"
+            raise ValueError(msg)
+        self.threshold = threshold
+        self.min_area = min_area
+        self.width = width
+        self.blur = blur if blur % 2 == 1 else blur + 1
+        self.learning_rate = learning_rate
+        self._background: np.ndarray | None = None
+
+    def _prepare(self, image: np.ndarray) -> np.ndarray:
+        height = max(1, round(image.shape[0] * self.width / image.shape[1]))
+        small = cv2.resize(image, (self.width, height), interpolation=cv2.INTER_AREA)
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY) if small.ndim == 3 else small  # noqa: PLR2004
+        if self.blur > 1:
+            gray = cv2.GaussianBlur(gray, (self.blur, self.blur), 0)
+        return gray
+
+    def update(self, image: np.ndarray) -> float:
+        """Return the changed fraction of *image* (0 for the first frame) and learn it."""
+        gray = self._prepare(image)
+        if self._background is None or self._background.shape != gray.shape:
+            self._background = gray.astype(np.float32)
+            return 0.0
+        diff = cv2.absdiff(gray, cv2.convertScaleAbs(self._background))
+        ratio = float(np.count_nonzero(diff > self.threshold)) / diff.size
+        cv2.accumulateWeighted(gray, self._background, self.learning_rate)
+        return ratio
+
+    def is_moving(self, ratio: float) -> bool:
+        """Whether a changed fraction counts as motion."""
+        return ratio >= self.min_area
+
+    def reset(self) -> None:
+        """Forget the background (e.g. after a reconnect)."""
+        self._background = None
