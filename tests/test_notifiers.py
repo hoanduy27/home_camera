@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from conftest import make_event
+from ipcam import testing
 from ipcam.events import Severity
 from ipcam.notifiers import NotificationError, notifiers
 from ipcam.notifiers.homeassistant import HomeAssistantNotifier
@@ -249,3 +250,59 @@ def test_owned_client_is_closed():
 
 def test_base_close_is_a_no_op():
     LogNotifier().close()
+
+
+# ---------------------------------------------------------------- contracts
+
+
+def ok_client() -> httpx.Client:
+    return Recorder().client()
+
+
+class TestLogContract(testing.NotifierContract):
+    component = LogNotifier
+    name = "log"
+
+
+class TestNtfyContract(testing.NotifierContract):
+    component = NtfyNotifier
+    name = "ntfy"
+    invalid_options = ({"topic": ""},)
+
+    def options(self):
+        return {"topic": "fake-secret-topic", "token": "fake-ntfy-token", "client": ok_client()}
+
+    def failing(self):
+        return NtfyNotifier(topic="fake-secret-topic", client=Recorder(500).client())
+
+
+class TestHomeAssistantContract(testing.NotifierContract):
+    component = HomeAssistantNotifier
+    name = "homeassistant"
+    invalid_options = ({"url": ""}, {"webhook_id": ""})
+
+    def options(self):
+        return {"url": "http://ha.test", "webhook_id": "fake-webhook-id", "client": ok_client()}
+
+    def failing(self):
+        return HomeAssistantNotifier(
+            url="http://ha.test", webhook_id="fake-webhook-id", client=Recorder(404).client()
+        )
+
+
+class TestTelegramContract(testing.NotifierContract):
+    component = TelegramNotifier
+    name = "telegram"
+    invalid_options = ({"bot_token": ""},)
+
+    def options(self):
+        return {"bot_token": "fake-bot-token", "chat_id": "42", "client": ok_client()}
+
+    def failing(self):
+        return TelegramNotifier(
+            bot_token="fake-bot-token",
+            chat_id="42",
+            client=raising_client(
+                httpx.ConnectError("cannot reach https://api.telegram.org/botfake-bot-token")
+            ),
+        )

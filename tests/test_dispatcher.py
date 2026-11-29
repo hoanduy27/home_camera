@@ -2,9 +2,10 @@ import logging
 
 import pytest
 
-from conftest import RecordingNotifier, fatal, make_event, retryable
+from conftest import fatal, make_event, retryable
 from ipcam.dispatcher import DEFAULT_COOLDOWNS, Dispatcher, Route
 from ipcam.events import Severity
+from ipcam.testing import RecordingNotifier
 
 
 def make_dispatcher(clock, *routes: Route, **kwargs) -> Dispatcher:

@@ -37,7 +37,14 @@ class FirstActivity(Plugin):
     ) -> None:
         """Report the first motion lasting *min_motion_s* within *window* (local time)."""
         super().__init__(context)
-        self.window = DailyWindow.parse(window)
+        if min_motion_s < 0:
+            msg = "min_motion_s must be >= 0"
+            raise ValueError(msg)
+        try:
+            self.window = DailyWindow.parse(window)
+        except ValueError as exc:
+            msg = f"window: {exc}"
+            raise ValueError(msg) from None
         self._motion = SustainedSignal(min_motion_s)
         self._reported_on: date | None = None
 

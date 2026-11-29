@@ -13,25 +13,9 @@ from ipcam.frames import Frame
 from ipcam.pipeline import CameraStatus, CameraWorker, DetectorStage, EventLog
 from ipcam.plugins import Plugin, PluginContext
 from ipcam.sources import FrameSource, SourceError
+from ipcam.testing import ScriptedSource
 
 # ---------------------------------------------------------------- helpers
-
-
-class ScriptedSource(FrameSource):
-    """Returns the scripted items in order: Frame, None (timeout) or an exception."""
-
-    def __init__(self, items) -> None:
-        self.items = list(items)
-        self.closed = False
-
-    def read(self, timeout: float) -> Frame | None:
-        item = self.items.pop(0) if self.items else SourceError("script exhausted")
-        if isinstance(item, Exception):
-            raise item
-        return item
-
-    def close(self) -> None:
-        self.closed = True
 
 
 class FakeStop:

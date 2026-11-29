@@ -42,9 +42,16 @@ class Inactivity(Plugin):
         if minutes <= 0 or max_gap_s <= 0 or (repeat_minutes is not None and repeat_minutes <= 0):
             msg = "minutes, max_gap_s and repeat_minutes must be > 0"
             raise ValueError(msg)
+        if min_motion_s < 0:
+            msg = "min_motion_s must be >= 0"
+            raise ValueError(msg)
         self.limit_s = minutes * 60
         self.repeat_s = repeat_minutes * 60 if repeat_minutes else None
-        self.active_hours = DailyWindow.parse(active_hours)
+        try:
+            self.active_hours = DailyWindow.parse(active_hours)
+        except ValueError as exc:
+            msg = f"active_hours: {exc}"
+            raise ValueError(msg) from None
         self.max_gap_s = max_gap_s
         self._motion = SustainedSignal(min_motion_s)
         self.idle_s = 0.0

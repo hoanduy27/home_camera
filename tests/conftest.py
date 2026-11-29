@@ -8,7 +8,7 @@ import pytest
 from ipcam.annotations import MOTION, Motion
 from ipcam.events import Event, Severity
 from ipcam.frames import Frame
-from ipcam.notifiers import NotificationError, Notifier
+from ipcam.notifiers import NotificationError
 
 
 def make_event(**overrides: Any) -> Event:
@@ -21,24 +21,6 @@ def make_event(**overrides: Any) -> Event:
     }
     fields.update(overrides)
     return Event(**fields)
-
-
-class RecordingNotifier(Notifier):
-    """Records sends; fails according to a script of exceptions/None."""
-
-    def __init__(self, script: list[Exception | None] | None = None) -> None:
-        self.sent: list[Event] = []
-        self.script = list(script or [])
-        self.closed = False
-
-    def send(self, event: Event) -> None:
-        outcome = self.script.pop(0) if self.script else None
-        if outcome is not None:
-            raise outcome
-        self.sent.append(event)
-
-    def close(self) -> None:
-        self.closed = True
 
 
 def retryable(msg: str = "boom") -> NotificationError:
