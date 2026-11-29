@@ -189,3 +189,17 @@ substance — supersede it with a new one.
   under `detectors:`. While the project is pre-release, the old key fails
   with a message saying how to migrate, and isn't silently accepted. The
   SDK is a compatibility promise, so changing it needs a decision record.
+
+## D-016 — `HttpNotifier` joins `ipcam.sdk` { #d-016 }
+
+- **Status:** accepted (2026-11-30)
+- **Context:** the first change to the SDK after its initial surface
+  ([D-015](#d-015)). Webhook-style notifiers need the same client handling
+  and secret-free errors as the built-ins, which use `HttpNotifier`.
+- **Decision:** export `HttpNotifier` from `ipcam.sdk`. Its constructor
+  (`timeout`, `client`), `service` name and `_request()` behaviour (errors
+  without URLs; 429/5xx retryable) are now part of the compatibility promise.
+- **Consequences:** the `notifier` scaffold template builds on it.
+  `Registry.unregister()` and `ipcam.testing.registered()` are new helpers
+  too, but `Registry` is exported as a type, not for third-party mutation;
+  `registered()` lives in the test kit.

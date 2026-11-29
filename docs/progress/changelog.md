@@ -5,6 +5,20 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M2.5c: `ipcam new` and the example package.** `ipcam new <kind> <name>`
+  scaffolds a working component, its contract test and a docs page, for any
+  registry kind. `--package <dir>` targets an external package and writes its
+  `pyproject.toml` with the entry point. Tests lint every generated kind with
+  the repo's rules and run each generated package's contract test in a
+  subprocess. `examples/ipcam-example-plugin` (`night_wander`: sustained
+  motion at night) was created with the scaffolder. A new CI job
+  (`task example:test`) installs it, runs its tests and checks ipcam
+  discovers it. Also: `HttpNotifier` is exported from the SDK
+  ([D-016](../architecture/decisions.md#d-016)). `Registry.unregister()` and
+  `ipcam.testing.registered()` handle test-only components.
+  `check-config` warns about secret-named variables
+  (`*PASSWORD*`, `*TOKEN*`, `*SECRET*`) shorter than 12 characters. Such
+  values are guessable, and logs only mask secrets of 6 or more characters.
 - **M2.5b: `ipcam.sdk` and `ipcam.testing`.** Components now import from
   one public surface, `ipcam.sdk`: base classes, contexts, registries,
   `Frame` / `Key`, `Event` / `Severity`, the standard annotations, and the
