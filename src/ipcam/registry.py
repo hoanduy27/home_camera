@@ -112,8 +112,8 @@ class Registry[T]:
         self._factories[name] = factory
         return factory
 
-    def create(self, name: str, /, **options: object) -> T:
-        """Instantiate *name* with keyword *options*.
+    def create(self, name: str, /, *args: object, **options: object) -> T:
+        """Instantiate *name* with positional *args* (wiring) and keyword *options* (config).
 
         Options are checked against the factory's signature first, so a typo in
         the config fails with a clear message instead of deep inside a
@@ -123,13 +123,13 @@ class Registry[T]:
         try:
             signature = inspect.signature(factory)
         except ValueError:  # some builtins cannot be introspected; let the call decide
-            return factory(**options)
+            return factory(*args, **options)
         try:
-            signature.bind(**options)
+            signature.bind(*args, **options)
         except TypeError as exc:
             msg = f"invalid options for {self.kind} {name!r}: {exc}"
             raise RegistryError(msg) from exc
-        return factory(**options)
+        return factory(*args, **options)
 
     def _discover(self) -> None:
         if self._discovered:

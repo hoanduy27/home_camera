@@ -43,10 +43,21 @@ tasks:
       - uv run ruff check --fix
 
   lint:
-    desc: Check formatting and lint (no changes)
+    desc: Check formatting and lint (no changes), incl. the magic-value ban
     cmds:
       - uv run ruff format --check
       - uv run ruff check
+      - uv run flake8 src # WPS432: magic numbers anywhere, not only in comparisons
+      - task: lint:no-magic-escapes
+
+  lint:no-magic-escapes:
+    desc: Fail if a magic-value rule (PLR2004, WPS432) is silenced with noqa
+    cmds:
+      - |
+        if grep -rnE "noqa[^#]*(PLR2004|WPS432)" src; then
+          echo "error: name the value as a constant instead of silencing the rule" >&2
+          exit 1
+        fi
 
   test:
     desc: Run unit tests with coverage (extra args after --)
@@ -67,10 +78,10 @@ tasks:
 
   docker:config:
     desc: Validate docker-compose.yml against .env
-    cmds: [docker compose --profile nvr --profile cli config -q]
+    cmds: [docker compose --profile nvr config -q]
 
   docker:up:
-    desc: Start the stack (gateway + Home Assistant; add --profile nvr for Frigate)
+    desc: Start the stack (gateway, ipcam, Home Assistant; add --profile nvr for Frigate)
     cmds:
       - "docker compose up -d {{.CLI_ARGS}}"
 

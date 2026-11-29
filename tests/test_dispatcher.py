@@ -155,3 +155,18 @@ def test_close_closes_notifiers(clock):
     make_dispatcher(clock, Route("a", a), Route("b", b)).close()
     assert a.closed
     assert b.closed
+
+
+def test_only_restricts_delivery_to_named_routes(clock):
+    a, b = RecordingNotifier(), RecordingNotifier()
+    d = make_dispatcher(clock, Route("a", a), Route("b", b, min_severity=Severity.CRITICAL))
+    result = d.dispatch(make_event(severity=Severity.INFO), only=["b"])
+    assert result.delivered == ()
+    assert result.skipped == ("b",)  # only candidates count as skipped
+    assert a.sent == []
+
+
+def test_only_rejects_unknown_routes(clock):
+    d = make_dispatcher(clock, Route("a", RecordingNotifier()))
+    with pytest.raises(ValueError, match="unknown notifier"):
+        d.dispatch(make_event(), only=["a", "zzz"])

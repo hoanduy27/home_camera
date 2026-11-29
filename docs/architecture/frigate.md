@@ -16,6 +16,13 @@
 - **Home Assistant:** the Frigate integration exposes cameras, events and
   clips to the dashboard.
 
+## Configuration files
+
+`deploy/frigate/config.yml` is a template. Compose's one-shot
+`frigate-config` service copies it to `data/frigate/config/` (git-ignored)
+only if no config exists there; Frigate reads and writes that copy and keeps
+its database beside it. The repo file is never modified by a running Frigate.
+
 ## Adding a camera
 
 A new camera is a new entry in the camera catalog; the Frigate camera entry

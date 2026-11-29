@@ -14,24 +14,39 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
     NonNegativeFloat,
     NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
     PrivateAttr,
     ValidationError,
+    field_validator,
+    model_validator,
 )
 
 from ipcam.dispatcher import DEFAULT_COOLDOWNS
 from ipcam.events import Severity
+from ipcam.motion import GREY_LEVELS, MIN_WIDTH
 
 _ENV_REF = re.compile(r"\$\$\{|\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 _NAME = r"^[a-z0-9][a-z0-9_-]*$"
+_CAMERA_ID = r"^[a-z0-9][a-z0-9-]*$"
+"""Camera ids double as gateway path names: no underscores (see deploy docs)."""
+_ESCAPED_REF = "$${"
+"""Written in config to mean a literal ``${``."""
+_LITERAL_REF = "${"
+MAX_PORT = 65535
+MIN_TOKEN_LENGTH = 16
+"""Shorter API tokens are rejected as guessable."""
 
 
 class ConfigError(ValueError):
@@ -42,8 +57,8 @@ def expand_env(value: str, env: Mapping[str, str], secrets: set[str]) -> str:
     """Expand ``${...}`` references in *value*, adding used values to *secrets*."""
 
     def replace(match: re.Match[str]) -> str:
-        if match.group(0) == "$${":
-            return "${"
+        if match.group(0) == _ESCAPED_REF:
+            return _LITERAL_REF
         name, default = match.group(1), match.group(2)
         found = env.get(name, "")
         if found:
@@ -111,15 +126,132 @@ class LoggingConfig(_Strict):
     ] = "INFO"
 
 
+class _Component(BaseModel):
+    """A registry component: ``type`` plus free-form options passed to its constructor."""
+
+    model_config = ConfigDict(extra="allow", frozen=True)
+
+    @property
+    def options(self) -> dict[str, Any]:
+        """Component-specific options."""
+        return dict(self.model_extra or {})
+
+
+class GatewayConfig(_Component):
+    """Media gateway (``mediamtx``, ``static``, ...); other keys are its options."""
+
+    type: str = "mediamtx"
+
+
+class SourceConfig(_Component):
+    """Frame source; other keys are its options.
+
+    ``url`` overrides the gateway (direct camera access or a video file).
+    """
+
+    type: str = "opencv"
+    url: str | None = None
+
+
+class PluginConfig(_Component):
+    """One plugin instance; other keys are its options. ``type`` defaults to the key."""
+
+    type: str | None = None
+    enabled: bool = True
+
+
+class MotionConfig(_Strict):
+    """Motion detector tuning (see :class:`ipcam.motion.MotionDetector`)."""
+
+    threshold: Annotated[int, Field(ge=1, lt=GREY_LEVELS)] = 25
+    min_area: Annotated[float, Field(gt=0, le=1)] = 0.002
+    width: Annotated[int, Field(ge=MIN_WIDTH)] = 320
+    blur: NonNegativeInt = 5
+    learning_rate: Annotated[float, Field(gt=0, le=1)] = 0.05
+
+
+class CameraConfig(_Strict):
+    """One camera: where frames come from and which plugins analyse them."""
+
+    name: str | None = None
+    enabled: bool = True
+    analysis_fps: PositiveFloat = 2.0
+    source: SourceConfig = Field(default_factory=SourceConfig)
+    motion: MotionConfig = Field(default_factory=MotionConfig)
+    plugins: dict[Annotated[str, Field(pattern=_NAME)], PluginConfig] = Field(default_factory=dict)
+
+
+class HeartbeatConfig(_Strict):
+    """Dead-man's switch; disabled when ``url`` is empty."""
+
+    url: str | None = None
+    interval_s: PositiveFloat = 60.0
+    max_frame_age_s: PositiveFloat = 120.0
+
+    @field_validator("url")
+    @classmethod
+    def _empty_is_none(cls, v: str | None) -> str | None:
+        return v or None
+
+
+class ApiConfig(_Strict):
+    """REST API (FastAPI, Swagger UI at ``/docs``)."""
+
+    enabled: bool = True
+    host: str = "0.0.0.0"  # noqa: S104 - runs in a container; exposure is decided by compose
+    port: Annotated[int, Field(ge=1, le=MAX_PORT)] = 8001
+    token: Annotated[str, Field(min_length=MIN_TOKEN_LENGTH)] | None = None
+    recent_events: PositiveInt = 200
+
+    @model_validator(mode="after")
+    def _token_required(self) -> "ApiConfig":
+        if self.enabled and self.token is None:
+            msg = (
+                "api.token is required when the API is enabled "
+                f"(min. {MIN_TOKEN_LENGTH} characters)"
+            )
+            raise ValueError(msg)
+        return self
+
+
+def _timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        msg = f"unknown timezone {value!r} (use an IANA name such as 'Europe/Berlin')"
+        raise ValueError(msg) from None
+    return value
+
+
 class Config(_Strict):
     """Top-level configuration (schema version 1)."""
 
     version: Literal[1]
+    timezone: Annotated[str, AfterValidator(_timezone)] = "UTC"
     notifiers: dict[Annotated[str, Field(pattern=_NAME)], NotifierConfig] = Field(
         default_factory=dict
     )
     dispatch: DispatchConfig = Field(default_factory=DispatchConfig)
+    gateway: GatewayConfig | None = None
+    cameras: dict[Annotated[str, Field(pattern=_CAMERA_ID)], CameraConfig] = Field(
+        default_factory=dict
+    )
+    heartbeat: HeartbeatConfig = Field(default_factory=HeartbeatConfig)
+    api: ApiConfig = Field(default_factory=lambda: ApiConfig(enabled=False))
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+
+    @model_validator(mode="after")
+    def _cameras_have_a_source(self) -> "Config":
+        for cam_id, cam in self.cameras.items():
+            if cam.enabled and cam.source.url is None and self.gateway is None:
+                msg = f"camera {cam_id!r} needs source.url or a top-level gateway"
+                raise ValueError(msg)
+        return self
+
+    @property
+    def tz(self) -> ZoneInfo:
+        """The household timezone."""
+        return ZoneInfo(self.timezone)
 
     _secrets: frozenset[str] = PrivateAttr(default=frozenset())
 

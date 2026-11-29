@@ -1,0 +1,5 @@
+# flake8 runs only wemake's magic-number rule (numbers anywhere, not just in
+# comparisons); every other check is ruff's job.
+[flake8]
+select = WPS432
+exclude = .venv,.git,site,build,dist

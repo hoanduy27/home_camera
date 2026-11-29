@@ -141,3 +141,62 @@ def test_missing_file(tmp_path):
 def test_invalid_yaml(tmp_path):
     with pytest.raises(ConfigError, match="invalid YAML"):
         load_config(write(tmp_path, "version: [1\n"), {})
+
+
+# ---------------------------------------------------------------- M2 sections
+
+
+def m2(**sections):
+    return parse_config({"version": 1, **sections}, {})
+
+
+def test_camera_defaults_and_options():
+    config = m2(
+        gateway={"type": "mediamtx", "username": "r"},
+        cameras={"livingroom": {"plugins": {"inactivity": {"minutes": 20}}}},
+    )
+    cam = config.cameras["livingroom"]
+    assert (cam.name, cam.enabled, cam.analysis_fps) == (None, True, 2.0)
+    assert cam.source.type == "opencv"
+    assert cam.source.url is None
+    assert cam.motion.threshold == 25
+    assert cam.plugins["inactivity"].type is None
+    assert cam.plugins["inactivity"].options == {"minutes": 20}
+    assert config.gateway.options == {"username": "r"}
+    assert config.api.enabled is False
+
+
+@pytest.mark.parametrize(
+    ("sections", "message"),
+    [
+        ({"cameras": {"living_room": {"source": {"url": "x"}}}}, "cameras.living_room"),
+        ({"cameras": {"cam": {}}}, "needs source.url or a top-level gateway"),
+        ({"cameras": {"cam": {"source": {"url": "x"}, "analysis_fps": 0}}}, "analysis_fps"),
+        ({"cameras": {"cam": {"source": {"url": "x"}, "motion": {"threshold": 256}}}}, "threshold"),
+        ({"cameras": {"cam": {"source": {"url": "x"}, "motion": {"width": 8}}}}, "width"),
+        ({"api": {}}, "api.token is required"),
+        ({"api": {"token": "short"}}, "api.token"),
+        ({"api": {"token": "x" * 16, "port": 70000}}, "api.port"),
+        ({"timezone": "Mars/Base"}, "unknown timezone 'Mars/Base'"),
+        ({"heartbeat": {"interval_s": 0}}, "heartbeat.interval_s"),
+    ],
+)
+def test_invalid_m2_sections(sections, message):
+    with pytest.raises(ConfigError) as info:
+        m2(**sections)
+    assert message in str(info.value)
+
+
+def test_disabled_camera_needs_no_source():
+    assert not m2(cameras={"cam": {"enabled": False}}).cameras["cam"].enabled
+
+
+def test_heartbeat_empty_url_disables_it():
+    assert m2(heartbeat={"url": ""}).heartbeat.url is None
+    assert m2(heartbeat={"url": "${HC:-}"}).heartbeat.url is None
+
+
+def test_timezone_and_api_token():
+    config = m2(timezone="Asia/Bangkok", api={"token": "t" * 16, "port": 9000})
+    assert str(config.tz) == "Asia/Bangkok"
+    assert config.api.port == 9000

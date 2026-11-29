@@ -3,8 +3,47 @@
 Dated log of development changes, newest first. One entry per change set:
 what changed, why, and which milestone it advances.
 
+## 2026-11-30
+
+- **M2 done.** Live test with the real camera through the gateway, ipcam in
+  its container: "Up and moving" (info), "No movement for 2 min" (warning,
+  with snapshot) and "Movement again" (info) all reached the phone via ntfy,
+  with no delivery failures. Test thresholds: 2 min inactivity, windows
+  `always`.
+- **False "Movement again" found (D-014).** Snapshots showed the camera had
+  shifted, not a person moving. Decided not to patch frame differencing with
+  more tuned thresholds; presence will come from a person detector with
+  tracking / optical flow. Caveat documented.
+- **API on port 8001.** The default API port moves from 8000 to 8001 so
+  ipcam doesn't clash with the docs server (`task docs:serve`).
+- **Lesson: set `TZ`.** With `TZ=UTC` on a UTC+7 host, alert texts showed
+  UTC times, and the daily windows (`05:00-12:00`, active hours) would sit
+  7 h off. The deployment docs now call this out.
+
 ## 2026-11-29
 
+- **Frigate config out of the repo.** Frigate rewrote the tracked
+  `deploy/frigate/config.yml` (it stamps `version:`). It now gets a writable,
+  git-ignored `data/frigate/config/`, seeded once from the template by a
+  one-shot `frigate-config` service; its database persists there too.
+- **ipcam deployed as a service.** The image runs `ipcam run` (API on 8000,
+  416 MB with OpenCV); compose restarts it and health-checks `/health`. The
+  example config and `.env` cover gateway, camera, plugins, heartbeat and
+  API token. Verified in a container against the real camera.
+- **M2 unit tests.** All M2 modules tested (347 tests, 99.8 % coverage),
+  including the API's OpenAPI/Swagger contract and a real FFmpeg round trip.
+  Found and fixed a bug: the first inactivity alert of a morning could come
+  up to 30 s early because night-time leaked into the fresh count.
+- **M2 in progress.** Gateways (`mediamtx`, `static`), OpenCV/FFmpeg source
+  with latest-frame grabbing (D-011), motion detector, `first_activity` and
+  `inactivity` plugins, camera workers with reconnect backoff, heartbeat with
+  active `/fail` reporting (D-012), REST API (FastAPI, Swagger at `/docs`,
+  bearer token) and `ipcam run`. Smoke-tested against the real camera; unit
+  tests for frames, motion and plugin helpers at 100 %.
+- **No magic values, enforced.** ruff `PLR2004` now covers strings and bytes
+  too; flake8 runs wemake's `WPS432` for magic numbers anywhere; `task lint`
+  fails if either is silenced with `noqa`. Existing limits named
+  (`GREY_LEVELS`, `MIN_WIDTH`, `MAX_PORT`, `MIN_TOKEN_LENGTH`).
 - **M1 done.** `ipcam test-notify`, run from the ipcam container on the
   compose network, delivered a critical test alert with snapshot to a real
   phone via ntfy. Home Assistant webhook delivery is pending its automation

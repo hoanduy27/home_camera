@@ -3,7 +3,7 @@
 import logging
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
@@ -78,8 +78,19 @@ class Dispatcher:
         self._last_sent: dict[tuple[str, str, str], float] = {}
         self._lock = threading.Lock()
 
-    def dispatch(self, event: Event, *, force: bool = False) -> DispatchResult:
-        """Deliver *event*; *force* bypasses the cooldown (e.g. ``test-notify``)."""
+    def dispatch(
+        self, event: Event, *, force: bool = False, only: Collection[str] | None = None
+    ) -> DispatchResult:
+        """Deliver *event*.
+
+        *force* bypasses the cooldown (e.g. test alerts); *only* restricts
+        delivery to the named routes.
+        """
+        if only is not None:
+            unknown = sorted(set(only) - {r.name for r in self.routes})
+            if unknown:
+                msg = f"unknown notifier(s): {', '.join(unknown)}"
+                raise ValueError(msg)
         now = self._monotonic()
         with self._lock:
             previous = self._last_sent.get(event.key)
@@ -90,8 +101,9 @@ class Dispatcher:
             # Reserve the slot so concurrent duplicates are suppressed too.
             self._last_sent[event.key] = now
 
-        targets = [r for r in self.routes if event.severity >= r.min_severity]
-        skipped = tuple(r.name for r in self.routes if r not in targets)
+        candidates = [r for r in self.routes if only is None or r.name in only]
+        targets = [r for r in candidates if event.severity >= r.min_severity]
+        skipped = tuple(r.name for r in candidates if r not in targets)
         errors: list[str | None] = []
         if targets:
             with ThreadPoolExecutor(max_workers=len(targets)) as pool:

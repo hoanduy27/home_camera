@@ -8,9 +8,14 @@ license-files = ["LICENSE"]
 authors = [{ name = "hoanduy27", email = "hoanduy27@gmail.com" }]
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.165.0",
     "httpx>=0.29.0",
+    "numpy>=2.5.5",
+    "opencv-python-headless>=5.1.0.95",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
+    "tzdata>=2026.6",
+    "uvicorn[standard]>=0.55.0",
 ]
 
 [project.scripts]
@@ -22,11 +27,14 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "flake8>=7.5.0",
     "go-task-bin>=3.54.0",
+    "httpx2>=2.16.2",
     "playwright>=1.65.2",
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",
     "ruff>=0.17.6",
+    "wemake-python-styleguide>=1.9.0",
 ]
 docs = [
     "zensical>=0.1.4",
@@ -65,11 +73,16 @@ ignore = [
     "S105",    # fake credentials are test fixtures
     "S106",
     "ARG001",  # test doubles match real signatures
+    "ARG002",
     "ARG005",
     "EM101",   # inline exception messages are fine in tests
     "TRY003",
     "TRY301",
 ]
+
+[tool.ruff.lint.pylint]
+# No magic values in comparisons: numbers, strings and bytes all need a named constant.
+allow-magic-value-types = []
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

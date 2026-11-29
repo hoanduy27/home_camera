@@ -1,6 +1,8 @@
 # Media gateway & protocols
 
-!!! info "Status: planned (M2 for ipcam's side, M4 for deployment)"
+!!! info "Status"
+    **Built:** MediaMTX in the compose stack, and ipcam's `mediamtx` and
+    `static` gateway backends. **Planned:** `go2rtc` backend.
 
 The gateway is the boundary between the **camera side** and the **analysis
 side**. Cameras talk to the gateway; everything else talks only to the
@@ -57,19 +59,23 @@ Home Assistant live view are further readers.
 ## `MediaGateway` interface (ipcam side)
 
 ```python
-class MediaGateway(Protocol):
-    def stream_url(self, camera_id: str) -> str: ...  # what sources open
-    def is_ready(self, camera_id: str) -> bool: ...  # is the camera publishing?
+class MediaGateway(ABC):  # src/ipcam/gateways/base.py
+    @abstractmethod
+    def stream_url(self, camera: str) -> str: ...  # what sources open (read login embedded)
+
+    def is_ready(self, camera: str) -> bool | None: ...  # delivering video? None = unknown
 ```
 
 | Backend | `stream_url` | `is_ready` |
 |---|---|---|
 | `mediamtx` (default) | `rtsp://host:8554/<id>` | Control API `GET /v3/paths/get/<id>` → `available` (`online` is true even when the camera is unreachable; `ready` is deprecated) |
-| `go2rtc` (future) | `rtsp://host:8554/<id>` | `GET /api/streams` |
-| `static` | URL taken verbatim from config | always `True` (tests, direct cameras) |
+| `go2rtc` (planned) | `rtsp://host:8554/<id>` | `GET /api/streams` |
+| `static` | URL taken verbatim from config (`urls: {camera: url}`) | `None` (unknown) |
 
-Readiness feeds the heartbeat and diagnostics: "camera X stopped publishing"
-is distinguishable from "ipcam crashed".
+The `mediamtx` backend URL-encodes the read credentials into the stream URL
+and uses them for the API too; the API being unreachable yields `None`, a
+`404` yields `False`. Readiness appears as `gateway_ready` in `GET /cameras`,
+so "camera X stopped publishing" is distinguishable from "ipcam can't read".
 
 ## Our own formats
 

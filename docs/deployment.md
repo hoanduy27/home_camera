@@ -1,9 +1,8 @@
 # Deployment
 
 !!! info "Status"
-    The container stack (gateway, Home Assistant, optional Frigate) and the
-    ipcam image work today. ipcam itself runs on demand (`test-notify`,
-    `check-config`) until the long-running `ipcam run` service lands in M2.
+    The whole stack runs: gateway, ipcam (`ipcam run`: cameras, plugins,
+    heartbeat, REST API), Home Assistant, optional Frigate.
 
 Everything runs with Docker Compose on one always-on Linux machine in the
 home. See [Architecture](architecture/index.md) for how the pieces fit and
@@ -13,24 +12,48 @@ home. See [Architecture](architecture/index.md) for how the pieces fit and
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | The stack: `mediamtx`, `homeassistant`, `ipcam` (profile `cli`), `frigate` (profile `nvr`) |
-| `Dockerfile` | ipcam image: multi-stage uv build, non-root, no dev dependencies |
+| `docker-compose.yml` | The stack: `mediamtx`, `ipcam`, `homeassistant`, `frigate` (profile `nvr`) |
+| `Dockerfile` | ipcam image: multi-stage uv build, non-root, runtime deps only (~420 MB, mostly OpenCV/FFmpeg); runs `ipcam run` |
 | `deploy/mediamtx/mediamtx.yml` | Gateway config — **no credentials**; they are injected as `MTX_*` env vars |
-| `deploy/frigate/config.yml` | Optional NVR config reading from the gateway |
+| `deploy/frigate/config.yml` | Optional NVR config **template**; copied once to `data/frigate/config/config.yml` (Frigate edits that copy, never the repo) |
 | `.env` (from `.env.example`) | All secrets and per-camera settings; git-ignored |
 | `config.yaml` (from `config.example.yaml`) | ipcam config; git-ignored |
-| `data/` | Persistent state (Home Assistant, Frigate recordings); git-ignored |
+| `data/` | Persistent state (Home Assistant, Frigate config/database/recordings); git-ignored |
 
 ## First start
 
 ```sh
-cp .env.example .env               # fill in every value; passwords must not be empty
-cp config.example.yaml config.yaml
+cp .env.example .env               # fill in every value; passwords/token must not be empty
+cp config.example.yaml config.yaml # cameras, plugins, notifiers
 uv run task docker:config          # validate compose + .env
-docker compose up -d               # mediamtx + homeassistant
+docker compose run --rm ipcam check-config   # validate config.yaml in the real image
+docker compose up -d               # mediamtx + ipcam + homeassistant
 docker compose logs -f mediamtx    # expect "[path <camera>] stream is available and online"
-uv run task gateway:test           # end-to-end check (see below)
+uv run task gateway:test           # end-to-end gateway check (see below)
+docker compose ps ipcam            # expect "(healthy)"
 ```
+
+!!! warning "Set `TZ` to the household's timezone"
+    `TZ` in `.env` (e.g. `Europe/Berlin`) becomes ipcam's `timezone`. Every
+    daily window — the "they're up" window, inactivity active hours — and the
+    times in alert texts use it. Left at `UTC` on a non-UTC household, the
+    windows silently shift by the offset. After changing `.env` or
+    `config.yaml`, recreate the container (`docker compose up -d
+    --force-recreate ipcam`): a restart keeps the old environment, and the
+    single-file config mount can keep pointing at the old file.
+
+ipcam's API is then at `http://<host>:8001`, with Swagger UI at
+`http://<host>:8001/docs` (click *Authorize* and paste `IPCAM_API_TOKEN`).
+For example:
+
+```sh
+curl -s http://localhost:8001/health
+curl -s -H "Authorization: Bearer $IPCAM_API_TOKEN" http://localhost:8001/cameras
+curl -s -H "Authorization: Bearer $IPCAM_API_TOKEN" -o snap.jpg \
+  http://localhost:8001/cameras/livingroom/snapshot
+```
+
+After editing `config.yaml`, apply it with `docker compose restart ipcam`.
 
 Then open Home Assistant on port 8123 to create the owner account, and send
 a test alert:
@@ -44,6 +67,11 @@ Optional NVR (recording + person detection):
 ```sh
 docker compose --profile nvr up -d
 ```
+
+The one-shot `frigate-config` service copies the template to
+`data/frigate/config/config.yml` the first time; afterwards Frigate owns that
+file (UI edits, migrations) and its database lives next to it. To start over
+from the template, delete `data/frigate/config/config.yml`.
 
 On hosts with an Intel iGPU, uncomment the `/dev/dri` device in
 `docker-compose.yml` and switch Frigate's detector to OpenVINO.
@@ -111,6 +139,7 @@ for measured numbers from a phone camera.
 | 8889/tcp, 8189/udp | MediaMTX WebRTC / WHIP | LAN / tailnet (authenticated) |
 | 8890/udp | MediaMTX SRT | LAN / tailnet (authenticated) |
 | 9997/tcp | MediaMTX control API | host-local only |
+| 8001/tcp | ipcam REST API + Swagger UI (`/health` public, rest token-protected) | LAN / tailnet |
 | 8123/tcp | Home Assistant | LAN / tailnet |
 | 8971/tcp | Frigate UI (profile `nvr`) | LAN / tailnet |
 

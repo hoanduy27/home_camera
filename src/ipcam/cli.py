@@ -2,18 +2,24 @@
 
 import argparse
 import os
+import signal
 import sys
+import threading
 from collections.abc import Callable, Sequence
 from importlib.resources import files
 from pathlib import Path
 from typing import TextIO
 
+import uvicorn
+
 from ipcam import __version__
+from ipcam.api import create_app
 from ipcam.app import build_dispatcher
 from ipcam.config import Config, ConfigError, load_config
 from ipcam.events import Event, Severity
 from ipcam.logs import setup_logging
 from ipcam.registry import Registry
+from ipcam.runtime import Runtime
 
 DEFAULT_CONFIG = "config.yaml"
 
@@ -36,7 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
-    sub.add_parser("check-config", help="validate the config file and notifier options")
+    sub.add_parser("run", help="run the service: cameras, plugins, heartbeat and REST API")
+    sub.add_parser("check-config", help="validate the config file and all component options")
     sub.add_parser("plugins", help="list available components in every registry")
 
     test = sub.add_parser("test-notify", help="send a test alert through the notifiers")
@@ -64,12 +71,43 @@ def _load(args: argparse.Namespace) -> Config:
 
 
 def cmd_check_config(args: argparse.Namespace, out: TextIO) -> int:
-    """Validate config and construct every enabled notifier."""
+    """Validate config and construct every enabled component (nothing is started)."""
     config = _load(args)
-    dispatcher = build_dispatcher(config)
-    dispatcher.close()
-    names = ", ".join(r.name for r in dispatcher.routes) or "none"
-    print(f"config OK: {args.config} (notifiers: {names})", file=out)
+    runtime = Runtime(config)
+    runtime.stop()
+    names = ", ".join(r.name for r in runtime.dispatcher.routes) or "none"
+    cameras = ", ".join(runtime.workers) or "none"
+    print(f"config OK: {args.config} (notifiers: {names}; cameras: {cameras})", file=out)
+    return 0
+
+
+def _wait_for_signal() -> None:
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    stop.wait()
+
+
+def cmd_run(args: argparse.Namespace, out: TextIO) -> int:
+    """Run until SIGINT/SIGTERM."""
+    config = _load(args)
+    runtime = Runtime(config)
+    runtime.start()
+    try:
+        if config.api.enabled:
+            app = create_app(runtime, test_snapshot=load_test_snapshot())
+            print(f"API on http://{config.api.host}:{config.api.port} (docs: /docs)", file=out)
+            uvicorn.run(  # handles SIGINT/SIGTERM itself
+                app,
+                host=config.api.host,
+                port=config.api.port,
+                log_config=None,  # keep our redacting log handler
+                access_log=False,  # no per-request noise (health checks)
+            )
+        else:
+            _wait_for_signal()
+    finally:
+        runtime.stop()
     return 0
 
 
@@ -112,6 +150,7 @@ def cmd_test_notify(args: argparse.Namespace, out: TextIO) -> int:
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
+    "run": cmd_run,
     "check-config": cmd_check_config,
     "plugins": cmd_plugins,
     "test-notify": cmd_test_notify,
