@@ -2,10 +2,11 @@
 
 import argparse
 import os
+import re
 import signal
 import sys
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from importlib.resources import files
 from pathlib import Path
 from typing import TextIO
@@ -23,6 +24,10 @@ from ipcam.runtime import Runtime
 from ipcam.scaffold import ScaffoldError, kinds, plan, write
 
 DEFAULT_CONFIG = "config.yaml"
+WEAK_SECRET_LENGTH = 12
+"""Secrets shorter than this are guessable, and too short to be masked reliably in logs."""
+SECRET_NAME = re.compile(r"PASSWORD|TOKEN|SECRET", re.IGNORECASE)
+"""Environment variable names that hold secrets."""
 
 
 def load_test_snapshot() -> bytes:
@@ -92,7 +97,22 @@ def cmd_check_config(args: argparse.Namespace, out: TextIO) -> int:
     names = ", ".join(r.name for r in runtime.dispatcher.routes) or "none"
     cameras = ", ".join(runtime.workers) or "none"
     print(f"config OK: {args.config} (notifiers: {names}; cameras: {cameras})", file=out)
+    for name in weak_secrets(config.secrets, os.environ):
+        print(
+            f"warning: {name} is shorter than {WEAK_SECRET_LENGTH} characters; "
+            "use a longer random value",
+            file=out,
+        )
     return 0
+
+
+def weak_secrets(used: Collection[str], env: Mapping[str, str]) -> list[str]:
+    """Names of secret-looking variables the config uses whose values are short."""
+    return sorted(
+        name
+        for name, value in env.items()
+        if SECRET_NAME.search(name) and value in used and len(value) < WEAK_SECRET_LENGTH
+    )
 
 
 def _wait_for_signal() -> None:

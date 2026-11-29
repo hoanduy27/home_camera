@@ -218,3 +218,20 @@ def test_wait_for_signal_returns_on_sigterm():
         timer.cancel()
         for sig, handler in previous.items():
             signal.signal(sig, handler)
+
+
+def test_check_config_warns_about_short_secrets(tmp_path, monkeypatch):
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "version: 1\n"
+        "notifiers:\n"
+        "  n: {type: ntfy, topic: '${NTFY_TOPIC}', token: '${NTFY_TOKEN}'}\n"
+    )
+    monkeypatch.setenv("NTFY_TOPIC", "short-topic")  # not secret-named: no warning
+    monkeypatch.setenv("NTFY_TOKEN", "tk_short")
+    monkeypatch.setenv("UNUSED_PASSWORD", "x")  # not used by the config
+    code, out, _ = run("-c", str(path), "check-config")
+    assert code == 0
+    assert "warning: NTFY_TOKEN is shorter than 12 characters" in out
+    assert "NTFY_TOPIC" not in out.split("config OK")[1]
+    assert "UNUSED_PASSWORD" not in out
