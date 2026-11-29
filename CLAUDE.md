@@ -50,7 +50,10 @@ hand or use pip.
   if a suppression is truly needed, use a specific code with a reason
   comment. Do not loosen `pyproject.toml` rules without asking.
 - **Registry pattern:** gateways, sources, plugins, pose backends and notifiers register
-  via a decorator on the shared `Registry[T]`; third-party ones via entry points
+  via a decorator on the shared `Registry[T]`. Never maintain lists of
+  built-ins: a registry auto-imports every non-`_` module of its `package`.
+  Helpers that must not be imported that way go in `_private` modules.
+  Third-party components register via entry points
   (`ipcam.gateways`, `ipcam.sources`, `ipcam.plugins`, `ipcam.pose`,
   `ipcam.notifiers`).
   Constructors take explicit keyword arguments (no `**kwargs`) so config typos

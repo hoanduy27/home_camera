@@ -1,13 +1,17 @@
 """Named registries with decorator registration and lazy entry-point plugins.
 
 Every swappable component kind (notifiers, plugins, sources, ...) has one
-:class:`Registry`. Built-ins register with a decorator::
+:class:`Registry`. Components register themselves with a decorator::
 
-    notifiers = Registry[Notifier]("notifier", group="ipcam.notifiers")
+    notifiers = Registry[Notifier]("notifier", package="ipcam.notifiers", group="ipcam.notifiers")
 
 
     @notifiers.register("log")
     class LogNotifier(Notifier): ...
+
+Nothing lists the built-ins: on first use the registry imports every module
+in its *package* (except ``_private`` ones), which runs their decorators.
+Adding a component is just adding a module.
 
 Third-party packages expose more through the registry's entry-point group;
 those are imported only when first requested, so a heavy optional plugin
@@ -17,9 +21,11 @@ costs nothing unless it is configured.
 import importlib
 import inspect
 import logging
-from collections.abc import Callable, Iterable
+import pkgutil
+import weakref
+from collections.abc import Callable
 from importlib.metadata import EntryPoint, entry_points
-from typing import Any
+from typing import Any, ClassVar
 
 logger = logging.getLogger(__name__)
 
@@ -33,23 +39,29 @@ class RegistryError(LookupError):
 class Registry[T]:
     """A name → factory mapping for one kind of component."""
 
+    _instances: ClassVar[weakref.WeakValueDictionary[str, "Registry[Any]"]] = (
+        weakref.WeakValueDictionary()
+    )
+
     def __init__(
         self,
         kind: str,
         *,
+        package: str | None = None,
         group: str | None = None,
-        builtins: Iterable[str] = (),
     ) -> None:
         """Create a registry.
 
         Args:
-            kind: Human-readable component kind, used in error messages.
+            kind: Human-readable component kind, used in messages and listings.
+            package: Package whose modules are imported on first use so their
+                ``@register`` decorators run.
             group: Entry-point group searched for third-party factories.
-            builtins: Modules imported on first use so their decorators run.
         """
         self.kind = kind
+        self.package = package
         self.group = group
-        self._builtins = tuple(builtins)
+        Registry._instances[kind] = self
         self._factories: dict[str, Factory[T]] = {}
         self._entry_points: dict[str, EntryPoint] = {}
         self._discovered = False
@@ -66,6 +78,11 @@ class Registry[T]:
             return factory
 
         return decorator
+
+    @classmethod
+    def all(cls) -> dict[str, "Registry[Any]"]:
+        """Every live registry by kind, sorted. Used for listings (``ipcam plugins``)."""
+        return dict(sorted(cls._instances.items()))
 
     def names(self) -> list[str]:
         """Return all available names (built-in and entry points), sorted."""
@@ -118,8 +135,11 @@ class Registry[T]:
         if self._discovered:
             return
         self._discovered = True
-        for module in self._builtins:
-            importlib.import_module(module)
+        if self.package is not None:
+            package = importlib.import_module(self.package)
+            for module in pkgutil.iter_modules(package.__path__, prefix=f"{self.package}."):
+                if not module.name.rpartition(".")[2].startswith("_"):
+                    importlib.import_module(module.name)
         if self.group is None:
             return
         for ep in entry_points(group=self.group):

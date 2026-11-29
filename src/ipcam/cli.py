@@ -6,18 +6,16 @@ import sys
 from collections.abc import Callable, Sequence
 from importlib.resources import files
 from pathlib import Path
-from typing import Any, TextIO
+from typing import TextIO
 
 from ipcam import __version__
 from ipcam.app import build_dispatcher
 from ipcam.config import Config, ConfigError, load_config
 from ipcam.events import Event, Severity
 from ipcam.logs import setup_logging
-from ipcam.notifiers import notifiers
 from ipcam.registry import Registry
 
 DEFAULT_CONFIG = "config.yaml"
-REGISTRIES: dict[str, Registry[Any]] = {"notifiers": notifiers}
 
 
 def load_test_snapshot() -> bytes:
@@ -77,8 +75,8 @@ def cmd_check_config(args: argparse.Namespace, out: TextIO) -> int:
 
 def cmd_plugins(_args: argparse.Namespace, out: TextIO) -> int:
     """Print the names available in each registry."""
-    for kind, registry in REGISTRIES.items():
-        print(f"{kind}:", file=out)
+    for kind, registry in Registry.all().items():
+        print(f"{kind}s:", file=out)
         for name in registry.names():
             print(f"  {name}", file=out)
     return 0

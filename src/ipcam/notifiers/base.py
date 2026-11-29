@@ -36,14 +36,7 @@ class Notifier(ABC):
 
 
 notifiers: Registry[Notifier] = Registry(
-    "notifier",
-    group="ipcam.notifiers",
-    builtins=(
-        "ipcam.notifiers.log",
-        "ipcam.notifiers.ntfy",
-        "ipcam.notifiers.homeassistant",
-        "ipcam.notifiers.telegram",
-    ),
+    "notifier", package="ipcam.notifiers", group="ipcam.notifiers"
 )
 
 
