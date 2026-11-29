@@ -2,8 +2,8 @@
 
 import httpx
 
-from ipcam.events import Event, Severity
 from ipcam.notifiers.base import DEFAULT_TIMEOUT_S, HttpNotifier, notifiers
+from ipcam.sdk import Event, Severity
 
 _ICON = {
     Severity.INFO: "\N{INFORMATION SOURCE}",

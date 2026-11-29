@@ -5,9 +5,8 @@ import math
 import cv2
 import numpy as np
 
-from ipcam.annotations import MOTION, Box, Motion
-from ipcam.detectors.base import Detector, DetectorContext, detectors
-from ipcam.frames import Annotations, Frame
+from ipcam.sdk import Annotations, Detector, DetectorContext, Frame, detectors
+from ipcam.sdk.annotations import MOTION, Box, Motion
 
 GREY_LEVELS = 256
 """8-bit grey levels; a difference threshold lies within ``1..GREY_LEVELS - 1``."""

@@ -2,8 +2,8 @@
 
 import logging
 
-from ipcam.events import Event, Severity
 from ipcam.notifiers.base import Notifier, notifiers
+from ipcam.sdk import Event, Severity
 
 _LEVELS = {
     Severity.INFO: logging.INFO,

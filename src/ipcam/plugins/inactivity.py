@@ -1,11 +1,16 @@
 """``inactivity``: alert when nobody has moved for a while during active hours."""
 
-from ipcam.annotations import MOTION
-from ipcam.events import Event, Severity
-from ipcam.frames import Frame
-from ipcam.plugins._motion import SustainedMotion
-from ipcam.plugins._schedule import DailyWindow
-from ipcam.plugins.base import Plugin, PluginContext, plugins
+from ipcam.sdk import (
+    DailyWindow,
+    Event,
+    Frame,
+    Plugin,
+    PluginContext,
+    Severity,
+    SustainedSignal,
+    plugins,
+)
+from ipcam.sdk.annotations import MOTION
 
 
 @plugins.register("inactivity")
@@ -41,7 +46,7 @@ class Inactivity(Plugin):
         self.repeat_s = repeat_minutes * 60 if repeat_minutes else None
         self.active_hours = DailyWindow.parse(active_hours)
         self.max_gap_s = max_gap_s
-        self._motion = SustainedMotion(min_motion_s)
+        self._motion = SustainedSignal(min_motion_s)
         self.idle_s = 0.0
         self._last_mono: float | None = None
         self._was_active = False
@@ -49,7 +54,7 @@ class Inactivity(Plugin):
 
     def process(self, frame: Frame) -> list[Event]:
         """See :meth:`Plugin.process`."""
-        moving = self._motion.update(frame)
+        moving = self._motion.update(frame.monotonic, frame[MOTION].moving)
         local = frame.time.astimezone(self.context.tz)
         active = local in self.active_hours
         dt = 0.0

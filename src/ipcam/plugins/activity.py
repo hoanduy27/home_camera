@@ -2,12 +2,17 @@
 
 from typing import TYPE_CHECKING
 
-from ipcam.annotations import MOTION
-from ipcam.events import Event, Severity
-from ipcam.frames import Frame
-from ipcam.plugins._motion import SustainedMotion
-from ipcam.plugins._schedule import DailyWindow
-from ipcam.plugins.base import Plugin, PluginContext, plugins
+from ipcam.sdk import (
+    DailyWindow,
+    Event,
+    Frame,
+    Plugin,
+    PluginContext,
+    Severity,
+    SustainedSignal,
+    plugins,
+)
+from ipcam.sdk.annotations import MOTION
 
 if TYPE_CHECKING:
     from datetime import date
@@ -33,12 +38,12 @@ class FirstActivity(Plugin):
         """Report the first motion lasting *min_motion_s* within *window* (local time)."""
         super().__init__(context)
         self.window = DailyWindow.parse(window)
-        self._motion = SustainedMotion(min_motion_s)
+        self._motion = SustainedSignal(min_motion_s)
         self._reported_on: date | None = None
 
     def process(self, frame: Frame) -> list[Event]:
         """See :meth:`Plugin.process`."""
-        sustained = self._motion.update(frame)
+        sustained = self._motion.update(frame.monotonic, frame[MOTION].moving)
         local = frame.time.astimezone(self.context.tz)
         if not sustained or local not in self.window or self._reported_on == local.date():
             return []
