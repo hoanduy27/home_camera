@@ -52,6 +52,12 @@ hand or use pip.
 - Ruff runs with `select = ["ALL"]`. Fix the code rather than adding `noqa`;
   if a suppression is truly needed, use a specific code with a reason
   comment. Do not loosen `pyproject.toml` rules without asking.
+- **No magic values.** Every number, string or bytes literal that carries
+  meaning (limits, thresholds, units, sentinels) is a named module-level
+  constant with a docstring. Enforced by ruff `PLR2004` (all value types)
+  and flake8 `WPS432` (numbers anywhere); silencing either with `noqa` fails
+  `task lint`. Keyword-argument defaults are fine — the parameter name is
+  the name. Tests may use literal expected values.
 - **Registry pattern:** gateways, sources, plugins, pose backends and notifiers register
   via a decorator on the shared `Registry[T]`. Never maintain lists of
   built-ins: a registry auto-imports every non-`_` module of its `package`.

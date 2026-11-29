@@ -10,7 +10,7 @@ uv run task setup            # once: sync + betterleaks + git hooks
 uv run task tools            # install betterleaks (pinned) with go install
 uv run task hooks            # enable .githooks (block main, scan on commit)
 uv run task fmt              # ruff format + autofix
-uv run task lint             # ruff format --check + ruff check (strict: select = ALL)
+uv run task lint             # ruff (select = ALL) + flake8 WPS432 + no-magic-value escapes
 uv run task test             # pytest with coverage (fails under 90 %)
 uv run task secrets          # credential-leak scan of files git would commit
 uv run task secrets:history  # credential-leak scan of every commit
@@ -83,3 +83,25 @@ the whole diagram element rather than the SVG. Browser tests live in
 once with `uv run playwright install chromium` (or set
 `E2E_BROWSER_CHANNEL=chrome` to use an installed Chrome).
 
+## No magic values
+
+Meaningful literals (limits, thresholds, units, sentinels) must be named
+module-level constants:
+
+```python
+MIN_TOKEN_LENGTH = 16
+"""Shorter API tokens are rejected as guessable."""
+
+if len(token) < MIN_TOKEN_LENGTH:
+    ...
+```
+
+| Check | Catches |
+|---|---|
+| ruff `PLR2004` with `allow-magic-value-types = []` | numbers, strings and bytes in comparisons |
+| flake8 + wemake `WPS432` (`.flake8`) | magic numbers anywhere (arithmetic, calls, defaults of `Field(...)`) |
+| `task lint:no-magic-escapes` | any `noqa` that silences either rule |
+
+Keyword-argument defaults such as `threshold: int = 25` are allowed (the
+parameter names the value). Tests are exempt: literal expected values are
+normal test style.

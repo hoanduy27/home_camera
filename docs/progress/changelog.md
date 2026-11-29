@@ -5,6 +5,10 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **No magic values, enforced.** ruff `PLR2004` now covers strings and bytes
+  too; flake8 runs wemake's `WPS432` for magic numbers anywhere; `task lint`
+  fails if either is silenced with `noqa`. Existing limits named
+  (`GREY_LEVELS`, `MIN_WIDTH`, `MAX_PORT`, `MIN_TOKEN_LENGTH`).
 - **M1 done.** `ipcam test-notify`, run from the ipcam container on the
   compose network, delivered a critical test alert with snapshot to a real
   phone via ntfy. Home Assistant webhook delivery is pending its automation
