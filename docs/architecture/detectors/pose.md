@@ -7,14 +7,19 @@ the 17 COCO keypoints with per-keypoint scores, in frame pixel coordinates.
 
 ## Model and runtimes
 
-The model is **YOLO-pose** (e.g. `yolo11n-pose`). Two detectors share one
-private output decoder (letterbox, confidence filter, NMS, keypoint scaling),
-so the decoding is written and tested once:
+Two model families are built in M3, so the default can be chosen by
+measured results instead of up front. Both are one-stage multi-person pose
+models that output COCO-17 keypoints, so both provide the same `PEOPLE` key:
 
-| Detector | Runtime | Use |
-|---|---|---|
-| `yolo_pose` | OpenVINO IR on Intel CPU / iGPU, ~100 MB, no PyTorch | Production ([D-001](../decisions.md#d-001)) |
-| `yolo_pose_ultralytics` | `ultralytics` + PyTorch (CPU or CUDA), GBs on disk | Development, export, NVIDIA hosts |
+| Detector | Model (licence) | Runtime | Use |
+|---|---|---|---|
+| `yolo_pose` | YOLO-pose, e.g. `yolo11n-pose` (AGPL-3.0 weights, user-supplied) | OpenVINO IR on Intel CPU / iGPU, no PyTorch | Candidate ([D-001](../decisions.md#d-001)) |
+| `yolo_pose_ultralytics` | same | `ultralytics` + PyTorch (CPU or CUDA) | Development, export, NVIDIA hosts |
+| `rtmo_pose` | RTMO from MMPose (Apache-2.0) | ONNX model run with OpenVINO (or ONNX Runtime) | Candidate, licence-compatible with this repo |
+
+Each model family has one private output decoder (letterbox, confidence
+filter, NMS, keypoint scaling), written and tested once with synthetic
+tensors.
 
 Other runtimes or models (ONNX Runtime, RTMPose) are further detectors that
 provide the same `PEOPLE` key. Plugins don't change.
@@ -35,11 +40,13 @@ detectors:
   the container read-only.
 - Runtimes are optional extras (`ipcam[openvino]`, `ipcam[ultralytics]`).
   The core image doesn't grow unless you enable one.
-- **Licence.** Ultralytics code and weights are AGPL-3.0, while this repository
-  is Apache-2.0 ([D-010](../decisions.md#d-010)). ipcam never ships either:
-  the user supplies the model file, and `ultralytics` is an optional extra.
-  Choosing the default model for M3 is an open question in
-  [Progress](../../progress/index.md#open-questions).
+- **Licence.** Ultralytics code and weights are AGPL-3.0, while this
+  repository is Apache-2.0 ([D-010](../decisions.md#d-010)). ipcam never
+  ships either: you supply the model file, and `ultralytics` is an optional
+  extra. RTMO is Apache-2.0. Supporting both satisfies both licences; the
+  **default is chosen in M3 from replay and live results** (accuracy on
+  staged falls, false alarms, per-frame cost on the real host) and recorded as
+  a decision that settles D-001.
 
 ## Cost
 

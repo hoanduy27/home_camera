@@ -52,7 +52,7 @@ people = frame.get(ann.PEOPLE, ())  # optional read with a default
 | Key | Type | Produced by |
 |---|---|---|
 | `MOTION` | `Motion(ratio, moving, mask_bbox)` | `motion` |
-| `PEOPLE` | `tuple[Person, ...]`: box, score, 17 COCO keypoints (+ scores) | `yolo_pose` (M3) |
+| `PEOPLE` | `tuple[Person, ...]`: box, score, 17 COCO keypoints (+ scores) | `yolo_pose`, `rtmo_pose` (M3) |
 | `TRACKS` | `tuple[Track, ...]`: stable `track_id`, `Person`, age, last seen | `tracker` (M3) |
 | `FLOW` | `Flow(magnitude, global_shift)` | optical flow (after M3) |
 
@@ -122,7 +122,7 @@ added implicitly.
 | Detector | Provides | Requires | Milestone | Page |
 |---|---|---|---|---|
 | `motion` | `MOTION` | — | M2.5 (moved from the core) | [Motion](motion.md) |
-| `yolo_pose` | `PEOPLE` | — | M3 | [Pose](pose.md) |
+| `yolo_pose`, `rtmo_pose` | `PEOPLE` | — | M3 | [Pose](pose.md) |
 | `tracker` | `TRACKS` | `PEOPLE` | M3 | [Tracker](tracker.md) |
 | optical flow | `FLOW` | — | after M3 (D-014) | — |
 

@@ -53,8 +53,11 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 
 ## M3 checklist
 
-- [ ] `yolo_pose` (OpenVINO) and `yolo_pose_ultralytics` detectors sharing
-  one tested output decoder; runtimes as optional extras
+- [ ] Pose detectors providing `PEOPLE`: `yolo_pose` (OpenVINO),
+  `yolo_pose_ultralytics`, and `rtmo_pose` (Apache-2.0); one tested
+  decoder per model family; runtimes as optional extras
+- [ ] Pose models compared on replays and live (accuracy, false alarms,
+  cost); the default recorded as a decision
 - [ ] `tracker` detector (IoU + keypoints, tolerant of missed detections)
 - [ ] `FallAnalyzer` (pure, per track) + `fall_detection` plugin
 - [ ] `ipcam replay <clip>` with `--expect labels.yaml` scoring
@@ -62,13 +65,15 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
   measured on the real host
 - [ ] Staged falls + normal-activity clips recorded (kept out of the repo),
   replayed and scored
-- [ ] Live: a staged fall reaches the phone as `fall.confirmed` (critical)
+- [ ] Live, together with the user (as in M2): a staged fall reaches the
+  phone as `fall.confirmed` (critical)
 
 ## Open questions
 
-- Default pose model for M3 ([D-001](../architecture/decisions.md#d-001) is
-  still *proposed*): YOLO-pose (AGPL-3.0 weights, user-supplied) or an
-  Apache-licensed model such as RTMPose? The detector design allows either.
+- Default pose model: decided in M3 by measurement. YOLO-pose (AGPL-3.0
+  weights, user-supplied) and RTMO (Apache-2.0) are both built and compared
+  on replays and live tests (user's decision, 2026-11-30). Settles
+  [D-001](../architecture/decisions.md#d-001).
 - Presence tracking for `inactivity` / `first_activity` (D-014): Frigate's
   person events, the M3 pose model with a tracker, optical flow, or a mix?
 - Strict type checker (basedpyright / mypy) alongside ruff?
