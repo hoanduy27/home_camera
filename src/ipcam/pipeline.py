@@ -152,12 +152,20 @@ class CameraStatus:
     last_motion_time: datetime | None = None
     last_error: str | None = None
     reconnects: int = 0
+    failing_since_monotonic: float | None = None
+    """When analysis (a detector or plugin) started failing on every frame; ``None`` if healthy."""
 
     def frame_age(self, now_monotonic: float) -> float | None:
         """Seconds since the last analysed frame, or ``None`` if none yet."""
         if self.last_frame_monotonic is None:
             return None
         return max(0.0, now_monotonic - self.last_frame_monotonic)
+
+    def failing_for(self, now_monotonic: float) -> float | None:
+        """Seconds analysis has failed on every frame, or ``None`` if the last frame was clean."""
+        if self.failing_since_monotonic is None:
+            return None
+        return max(0.0, now_monotonic - self.failing_since_monotonic)
 
 
 @dataclass
@@ -206,8 +214,10 @@ class EventLog:
 class CameraWorker:
     """Runs one camera: (re)connect, throttle to ``analysis_fps``, analyse, dispatch.
 
-    A crashing plugin is logged and skipped for that frame; it never stops the
-    camera. Lost streams reconnect with exponential backoff.
+    A crashing detector or plugin is logged and skipped for that frame; it
+    never stops the camera, but while every analysed frame has a failure the
+    status records since when (``failing_since_monotonic``), so the heartbeat
+    and ``/health`` report it. Lost streams reconnect with exponential backoff.
     """
 
     def __init__(  # noqa: PLR0913 - wiring
@@ -222,6 +232,7 @@ class CameraWorker:
         analysis_fps: float = 2.0,
         backoff_initial_s: float = 1.0,
         backoff_max_s: float = 60.0,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """Wire a worker; nothing runs until :meth:`start`."""
         if analysis_fps <= 0:
@@ -231,6 +242,7 @@ class CameraWorker:
         self._open_source = open_source
         self._plugins = list(plugins)
         self._detectors = detectors
+        self._monotonic = monotonic
         self._analysis_error: str | None = None
         self._dispatch = dispatch
         self._on_event = on_event
@@ -316,29 +328,37 @@ class CameraWorker:
         status = self.status
         status.frames_analyzed += 1
         status.last_frame_time = frame.time
-        status.last_frame_monotonic = time.monotonic()
+        status.last_frame_monotonic = self._monotonic()
         motion = frame.get(MOTION)
         if motion is not None and motion.moving:
             status.last_motion_time = frame.time
-        self._report_analysis_errors(errors)
 
         for plugin in self._plugins:
             if not all(k in frame for k in plugin.requires):
                 continue  # a detector it needs failed on this frame
             try:
                 events = plugin.process(frame)
-            except Exception:
+            except Exception as exc:
                 logger.exception("camera %s: plugin %s failed", status.camera, plugin.context.name)
+                errors.append(f"plugin {plugin.context.name}: {type(exc).__name__}: {exc}")
                 continue
             for event in events:
                 self._emit(event)
+        self._report_analysis_errors(errors, status.last_frame_monotonic)
         return True
 
-    def _report_analysis_errors(self, errors: list[str]) -> None:
-        """Show detector failures as ``last_error``; clear ours once they stop."""
+    def _report_analysis_errors(self, errors: list[str], now: float) -> None:
+        """Show analysis failures as ``last_error`` and track since when they last.
+
+        A clean frame clears both (``last_error`` only if it is still ours).
+        """
         if errors:
             self._analysis_error = self.status.last_error = "; ".join(errors)
-        elif self._analysis_error is not None:
+            if self.status.failing_since_monotonic is None:
+                self.status.failing_since_monotonic = now
+            return
+        self.status.failing_since_monotonic = None
+        if self._analysis_error is not None:
             if self.status.last_error == self._analysis_error:
                 self.status.last_error = None
             self._analysis_error = None

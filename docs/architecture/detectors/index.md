@@ -94,7 +94,7 @@ class MotionDetector(Detector):
 | `detect(frame)` | Returns exactly the keys in `provides`. A missing or extra key is a bug reported by the stage and caught by the contract tests. |
 | Options | Explicit keyword arguments filled from config, as for every component. |
 | `reset()` | Clears internal state after a stream reconnect (backgrounds, tracks). |
-| Failure | A detector that raises (or returns other keys or types than it declared) is logged once per distinct error. Its keys are absent for that frame, so detectors and plugins that require them skip the frame, and the camera keeps running. While it keeps failing, `/cameras` shows `last_error: "detector <name>: <error>"`; the first healthy frame clears it and logs a recovery. |
+| Failure | A detector that raises (or returns other keys or types than it declared) is logged once per distinct error. Its keys are absent for that frame, so detectors and plugins that require them skip the frame, and the camera keeps running. While it keeps failing, `/cameras` shows `last_error: "detector <name>: <error>"`; the first healthy frame clears it and logs a recovery. If any detector or plugin fails on every analysed frame for longer than `heartbeat.max_frame_age_s`, the heartbeat reports `/fail` and `/health` is `degraded`, because the camera's alerts can no longer fire. |
 | Purity | Heavy runtimes (OpenVINO, PyTorch) are imported **inside** the detector module, never by the core, and live in optional extras. |
 
 ## Configuration

@@ -200,3 +200,79 @@ def test_worker_keeps_a_newer_stream_error():
     worker.status.last_error = "stream ended"  # set by the source in between
     worker.analyze(make_frame(1, moving=None))
     assert worker.status.last_error == "stream ended"
+
+
+# ---------------------------------------------------------------- persistent failure
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 500.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class Crashes(Plugin):
+    def __init__(self, failures: int) -> None:
+        super().__init__(PluginContext("cam", "Cam", "crashy", tz=None))  # type: ignore[arg-type]
+        self.failures = failures
+
+    def process(self, frame: Frame) -> list[Event]:
+        if self.failures:
+            self.failures -= 1
+            raise RuntimeError("plugin bug")
+        return []
+
+
+def analysing(clock: Clock, *, plugins=(), detectors=()) -> CameraWorker:
+    return CameraWorker(
+        CameraStatus(camera="cam", name="Cam", plugins=[]),
+        open_source=lambda: None,  # type: ignore[arg-type, return-value]
+        plugins=plugins,
+        detectors=DetectorStage(list(detectors)),
+        dispatch=lambda e: None,  # type: ignore[arg-type, return-value]
+        monotonic=clock,
+    )
+
+
+def feed(worker: CameraWorker, clock: Clock, seconds: list[float]) -> list[float | None]:
+    """Analyse one frame at each second; return failing_for() after each."""
+    out = []
+    for s in seconds:
+        clock.now = 500.0 + s
+        worker.analyze(make_frame(s, moving=None))
+        out.append(worker.status.failing_for(clock.now))
+    return out
+
+
+def test_persistent_detector_failure_is_timed_and_cleared_on_recovery():
+    clock = Clock()
+    a = fake("a", provides=(A,), fail=[RuntimeError("boom")] * 3)
+    worker = analysing(clock, detectors=[a])
+    assert feed(worker, clock, [0, 1, 2, 3]) == [0.0, 1.0, 2.0, None]
+    assert worker.status.last_error is None
+
+
+def test_persistent_plugin_failure_is_timed_and_reported():
+    clock = Clock()
+    worker = analysing(clock, plugins=[Crashes(failures=2)])
+    assert feed(worker, clock, [0, 1]) == [0.0, 1.0]
+    assert worker.status.last_error == "plugin crashy: RuntimeError: plugin bug"
+    assert feed(worker, clock, [2]) == [None]
+    assert worker.status.last_error is None
+
+
+def test_detector_and_plugin_errors_are_combined():
+    clock = Clock()
+    a = fake("a", provides=(A,), fail=[RuntimeError("boom")])
+    worker = analysing(clock, plugins=[Crashes(failures=1)], detectors=[a])
+    feed(worker, clock, [0])
+    assert worker.status.last_error == (
+        "detector a: RuntimeError: boom; plugin crashy: RuntimeError: plugin bug"
+    )
+
+
+def test_failing_for_never_negative():
+    status = CameraStatus(camera="c", name="C", plugins=[], failing_since_monotonic=10.0)
+    assert status.failing_for(5.0) == 0.0

@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -81,7 +83,9 @@ def test_without_configured_token_everything_protected_is_refused():
 def test_health_is_public_and_reports_degraded_until_connected(client, rt):
     body = client.get("/health").json()
     assert body["status"] == "degraded"
-    assert body["cameras"] == {"livingroom": {"connected": False, "frame_age_s": None}}
+    assert body["cameras"] == {
+        "livingroom": {"connected": False, "frame_age_s": None, "analysis_failing_s": None}
+    }
     rt.workers["livingroom"].status.connected = True
     rt.workers["livingroom"].analyze(make_frame(moving=None))
     body = client.get("/health").json()
@@ -191,3 +195,16 @@ def test_swagger_and_openapi(client):
         "image/jpeg"
         in spec["paths"]["/cameras/{camera_id}/snapshot"]["get"]["responses"]["200"]["content"]
     )
+
+
+def test_health_is_degraded_while_analysis_keeps_failing(client, rt):
+    status = rt.workers["livingroom"].status
+    status.connected = True
+    rt.workers["livingroom"].analyze(make_frame(moving=None))
+    limit = rt.config.heartbeat.max_frame_age_s
+    status.failing_since_monotonic = time.monotonic() - limit / 2
+    assert client.get("/health").json()["status"] == "ok"  # failing, but not for long
+    status.failing_since_monotonic = time.monotonic() - limit - 1
+    body = client.get("/health").json()
+    assert body["status"] == "degraded"
+    assert body["cameras"]["livingroom"]["analysis_failing_s"] > limit

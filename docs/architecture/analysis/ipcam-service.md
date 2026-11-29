@@ -87,7 +87,10 @@ timezone) as their first positional argument. How to write one:
 4. **[Plugins](../plugins/index.md)**: read the annotations they declared
    in `requires`, and return zero or more `Event`s, usually with the frame
    attached as a JPEG snapshot. A crashing detector or plugin is logged and
-   skipped; it never stops the camera.
+   skipped; it never stops the camera. If something fails on every frame,
+   the camera's status records since when, and the heartbeat and `/health`
+   report it once that lasts longer than `max_frame_age_s` (failing loudly,
+   since its alerts can't fire).
 5. **Dispatcher** — keyed by `(camera, plugin, event type)`: cooldown,
    minimum-severity per notifier, retries with backoff, JPEG snapshot attached.
 6. **Notifiers** — deliver. URLs containing tokens are never logged.
@@ -106,7 +109,7 @@ an OpenAPI schema at `/openapi.json` and **Swagger UI at `/docs`** (use the
 
 | Method & path | Auth | Purpose |
 |---|---|---|
-| `GET /health` | public | `ok`/`degraded` plus per-camera `connected` and frame age (Docker health check) |
+| `GET /health` | public | `ok`/`degraded` plus per-camera `connected`, frame age and `analysis_failing_s` (Docker health check). `degraded` if a camera is disconnected or its analysis has been failing for longer than `heartbeat.max_frame_age_s` |
 | `GET /cameras` | token | Cameras with live state: gateway readiness, frames analysed, last frame and motion, last error (stream or failing detector), reconnects, detectors, plugins |
 | `GET /cameras/{id}/snapshot` | token | Latest analysed frame as JPEG (`503` until the first frame) |
 | `GET /events?limit=&camera=` | token | Recent events (`ipcam.event/v1`) with delivery outcome, newest first |
@@ -127,6 +130,7 @@ Every `interval_s` (60 s), ipcam reports to a Healthchecks.io-style ping URL
 |---|---|
 | every camera analysed a frame within `max_frame_age_s` (120 s) | `POST <url>` — healthy |
 | any camera stale | `POST <url>/fail` with the stale cameras and their last error — **immediate** alert |
+| any camera's analysis failing — a detector or plugin raised on every analysed frame for longer than `max_frame_age_s` | `POST <url>/fail` with `camera X: analysis failing for Ns: <last_error>` — **immediate** alert, because its alerts can no longer fire |
 | ipcam, server, power or internet down | nothing — the service alerts after its grace period |
 
 During the first `max_frame_age_s` after start, failures are not reported so

@@ -27,10 +27,18 @@ class CameraHealth(BaseModel):
 
     connected: bool
     frame_age_s: float | None = Field(description="Seconds since the last analysed frame")
+    analysis_failing_s: float | None = Field(
+        default=None,
+        description="Seconds a detector or plugin has failed on every frame (null if healthy)",
+    )
 
 
 class Health(BaseModel):
-    """Service liveness; ``degraded`` when any camera is not delivering frames."""
+    """Service liveness.
+
+    ``degraded`` when any camera is not delivering frames, or its analysis has
+    failed on every frame for longer than ``heartbeat.max_frame_age_s``.
+    """
 
     status: Literal["ok", "degraded"]
     version: str
@@ -145,11 +153,19 @@ protected = APIRouter(dependencies=[Depends(require_token)], responses=AUTH_ERRO
 def health(runtime: RuntimeDep) -> Health:
     """Per-camera liveness; no authentication (used by Docker)."""
     now = time.monotonic()
+    limit = runtime.config.heartbeat.max_frame_age_s
     cams = {
-        s.camera: CameraHealth(connected=s.connected, frame_age_s=_round(s.frame_age(now)))
+        s.camera: CameraHealth(
+            connected=s.connected,
+            frame_age_s=_round(s.frame_age(now)),
+            analysis_failing_s=_round(s.failing_for(now)),
+        )
         for s in runtime.statuses()
     }
-    ok = all(c.connected for c in cams.values())
+    ok = all(
+        c.connected and (c.analysis_failing_s is None or c.analysis_failing_s <= limit)
+        for c in cams.values()
+    )
     return Health(status="ok" if ok else "degraded", version=__version__, cameras=cams)
 
 

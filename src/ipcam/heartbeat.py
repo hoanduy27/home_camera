@@ -1,7 +1,9 @@
 """Dead-man's switch: ping Healthchecks.io-style URLs while cameras deliver frames.
 
 Healthy → ``POST <url>``. Any camera stale (no analysed frame for
-``max_frame_age_s``) → ``POST <url>/fail`` with the reason, which alerts
+``max_frame_age_s``) or failing analysis (a detector or plugin failing on
+every frame for longer than ``max_frame_age_s``, so alerts would silently
+never fire) → ``POST <url>/fail`` with the reason, which alerts
 immediately (after an initial grace period of ``max_frame_age_s`` so cameras
 can connect). If ipcam, the server, power or internet die, pings stop and the
 service alerts after its grace period.
@@ -54,14 +56,20 @@ class Heartbeat:
         if not statuses:
             return False, "no cameras configured"
         now = self._monotonic()
-        stale = []
+        stale, failing = [], []
         for s in statuses:
             age = s.frame_age(now)
+            failing_s = s.failing_for(now)
             if age is None or age > self.max_frame_age_s:
                 when = "never" if age is None else f"{age:.0f}s ago"
                 stale.append(f"{s.camera} (last frame: {when}; {s.last_error or 'no error'})")
-        if stale:
-            return False, "stale cameras: " + "; ".join(stale)
+            elif failing_s is not None and failing_s > self.max_frame_age_s:
+                failing.append(
+                    f"camera {s.camera}: analysis failing for {failing_s:.0f}s: {s.last_error}"
+                )
+        problems = ([f"stale cameras: {'; '.join(stale)}"] if stale else []) + failing
+        if problems:
+            return False, "; ".join(problems)
         return True, f"{len(statuses)} camera(s) delivering frames"
 
     def beat(self) -> bool:

@@ -5,6 +5,15 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **Persistent analysis failures alert (M2.5a).** Since M2.5 a detector or
+  plugin that fails is contained, so the camera keeps delivering frames. On
+  its own, that would leave the heartbeat green while `inactivity` silently
+  sees nothing: a weakened alert path. The camera status now records when
+  analysis started failing on every frame (any detector or plugin; cleared by
+  the first clean frame). After `max_frame_age_s` the heartbeat reports
+  `/fail` with `camera X: analysis failing for Ns: <error>`, and `/health`
+  turns `degraded` (new field `analysis_failing_s`). Found in integration
+  review.
 - **M2.5a: detector stage built.** Motion detection moved out of the core
   into the `motion` detector (`ipcam.detectors`), with the same algorithm and
   defaults. It now also reports the changed region's bounding box. Frames are immutable and
