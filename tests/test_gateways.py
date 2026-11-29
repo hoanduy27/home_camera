@@ -3,6 +3,7 @@ import base64
 import httpx
 import pytest
 
+from ipcam import testing
 from ipcam.gateways import gateways, with_credentials
 from ipcam.gateways.mediamtx import MediaMTXGateway
 from ipcam.gateways.static import StaticGateway
@@ -138,3 +139,29 @@ def test_static_gateway():
 def test_static_gateway_unknown_camera():
     with pytest.raises(ValueError, match="no URL configured for camera 'x'"):
         StaticGateway(urls={}).stream_url("x")
+
+
+# ---------------------------------------------------------------- contracts
+
+
+class TestMediaMTXContract(testing.GatewayContract):
+    component = MediaMTXGateway
+    name = "mediamtx"
+
+    def options(self):
+        return {
+            "username": "reader",
+            "password": READ_PASS,
+            "client": Api(body={"available": True}).client(),
+        }
+
+    def test_stream_url_encodes_the_read_login(self):
+        assert "p%40ss%3Aw%2Frd%231@" in self.create().stream_url(testing.CAMERA)
+
+
+class TestStaticContract(testing.GatewayContract):
+    component = StaticGateway
+    name = "static"
+
+    def options(self):
+        return {"urls": {testing.CAMERA: "rtsp://cam-1/stream", testing.OTHER_CAMERA: "clip.mp4"}}

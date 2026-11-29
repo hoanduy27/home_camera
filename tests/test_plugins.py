@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from conftest import make_frame
+from ipcam import testing
+from ipcam.annotations import MOTION, Motion
 from ipcam.events import Event, Severity
 from ipcam.frames import Frame
 from ipcam.plugins import Plugin, PluginContext, plugins
@@ -207,3 +209,50 @@ def test_inactivity_rejects_non_positive_settings(kwargs):
 def test_inactivity_rejects_bad_active_hours():
     with pytest.raises(ValueError, match="invalid time window"):
         inactivity(active_hours="daytime")
+
+
+# ---------------------------------------------------------------- contracts
+
+
+def moving_frames(seconds: int, *, moving: bool) -> list:
+    return [
+        testing.make_frame(float(s), annotations={MOTION: Motion(float(moving), moving=moving)})
+        for s in range(seconds)
+    ]
+
+
+class TestFirstActivityContract(testing.PluginContract):
+    component = FirstActivity
+    name = "first_activity"
+    invalid_options = ({"window": "nope"}, {"min_motion_s": -1})
+
+    def options(self):
+        return {"window": "always", "min_motion_s": 1}
+
+    def frames(self):
+        return moving_frames(10, moving=True)  # emits activity.first_of_day
+
+    def test_the_contract_frames_produce_an_event(self):
+        assert any(events for _, events in self._run())
+
+
+class TestInactivityContract(testing.PluginContract):
+    component = Inactivity
+    name = "inactivity"
+    invalid_options = ({"minutes": 0}, {"min_motion_s": -1}, {"active_hours": "x"})
+
+    def options(self):
+        return {"minutes": 0.05, "active_hours": "always"}  # alert after 3 s
+
+    def frames(self):
+        return moving_frames(10, moving=False)
+
+    def test_the_contract_frames_produce_an_event(self):
+        assert any(events for _, events in self._run())
+
+
+class TestDefaultFramesContract(testing.PluginContract):
+    """The contract's own default frames work for a plugin requiring MOTION."""
+
+    component = Inactivity
+    name = "inactivity"

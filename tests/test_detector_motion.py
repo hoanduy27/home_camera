@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from conftest import make_frame
+from ipcam import testing
 from ipcam.annotations import MOTION, Motion
 from ipcam.detectors import DetectorContext, detectors
 from ipcam.detectors.motion import GREY_LEVELS, MIN_WIDTH, MotionDetector
@@ -149,3 +150,13 @@ def test_registered_as_motion():
 def test_rejects_invalid_settings(kwargs, message):
     with pytest.raises(ValueError, match=message):
         motion(**kwargs)
+
+
+class TestMotionContract(testing.DetectorContract):
+    component = MotionDetector
+    name = "motion"
+    invalid_options = ({"threshold": 0}, {"min_area": 2}, {"width": 1}, {"blur": -1})
+
+    def test_the_contract_frames_show_motion(self):
+        outputs = self._outputs(self.create())
+        assert any(values[MOTION].moving for values in outputs)

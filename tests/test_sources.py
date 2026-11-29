@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import pytest
 
+from ipcam import testing
 from ipcam.sources import SourceError, sources
 from ipcam.sources.opencv import OpenCVSource
 
@@ -235,3 +236,21 @@ def test_default_clock_is_timezone_aware_utc():
     assert frame.time.tzinfo is not None
     assert before - timedelta(seconds=5) <= frame.time <= datetime.now(UTC)
     src.close()
+
+
+# ---------------------------------------------------------------- contract
+
+
+class TestOpenCVContract(testing.SourceContract):
+    component = OpenCVSource
+    name = "opencv"
+    invalid_options = ({"transport": "quic"},)
+
+    def options(self):
+        path = self.tmp_path / "contract.avi"
+        if not path.exists():
+            writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10, (64, 48))
+            for value in (0, 120, 240):
+                writer.write(np.full((48, 64, 3), value, np.uint8))
+            writer.release()
+        return {"camera": "contract-cam", "url": str(path)}

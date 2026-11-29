@@ -33,6 +33,9 @@ class Plugin(ABC):
     ``requires`` lists the annotation keys the plugin reads. Startup fails if
     the camera's detectors don't provide them, and frames on which a needed
     detector failed are not passed to :meth:`process`.
+
+    Exception messages end up in ``/cameras`` and the heartbeat, so they must
+    never contain secrets (URLs with credentials, tokens).
     """
 
     requires: ClassVar[tuple[Key[Any], ...]] = ()

@@ -492,6 +492,11 @@ dependencies = [
     { name = "uvicorn", extra = ["standard"] },
 ]
 
+[package.optional-dependencies]
+testing = [
+    { name = "pytest" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "flake8" },
@@ -514,10 +519,12 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "opencv-python-headless", specifier = ">=5.1.0.95" },
     { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=9.0.2" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "tzdata", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55.0" },
 ]
+provides-extras = ["testing"]
 
 [package.metadata.requires-dev]
 dev = [

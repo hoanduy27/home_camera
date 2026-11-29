@@ -13,25 +13,9 @@ from ipcam.frames import Frame
 from ipcam.pipeline import CameraStatus, CameraWorker, DetectorStage, EventLog
 from ipcam.plugins import Plugin, PluginContext
 from ipcam.sources import FrameSource, SourceError
+from ipcam.testing import ScriptedSource
 
 # ---------------------------------------------------------------- helpers
-
-
-class ScriptedSource(FrameSource):
-    """Returns the scripted items in order: Frame, None (timeout) or an exception."""
-
-    def __init__(self, items) -> None:
-        self.items = list(items)
-        self.closed = False
-
-    def read(self, timeout: float) -> Frame | None:
-        item = self.items.pop(0) if self.items else SourceError("script exhausted")
-        if isinstance(item, Exception):
-            raise item
-        return item
-
-    def close(self) -> None:
-        self.closed = True
 
 
 class FakeStop:
@@ -173,7 +157,8 @@ def test_analyze_attaches_motion_and_updates_status():
     assert [f[MOTION].moving for f in plugin.frames] == [False, True]
     assert plugin.frames[1][MOTION].ratio > 0.05
     assert w.latest_frame() is plugin.frames[1]
-    assert w.status.last_motion_time == plugin.frames[1].time
+    assert w.status.detectors["motion"]["last_moving"] == plugin.frames[1].time.isoformat()
+    assert w.status.detectors["motion"]["moving"] is True
     assert w.status.last_frame_time == plugin.frames[1].time
     assert w.status.last_frame_monotonic is not None
 

@@ -2,9 +2,8 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from conftest import make_frame
-from ipcam.plugins._motion import SustainedMotion
-from ipcam.plugins._schedule import DailyWindow
+import ipcam.sdk
+from ipcam.sdk import DailyWindow, SustainedSignal
 
 
 def at(hour: int, minute: int = 0) -> datetime:
@@ -66,44 +65,57 @@ def test_invalid_windows(text, message):
         DailyWindow.parse(text)
 
 
-# ---------------------------------------------------------------- SustainedMotion
+# ---------------------------------------------------------------- SustainedSignal
 
 
-def feed(tracker: SustainedMotion, *steps: tuple[float, bool]) -> list[bool]:
-    return [tracker.update(make_frame(mono, moving=moving)) for mono, moving in steps]
+def feed(tracker: SustainedSignal, *steps: tuple[float, bool]) -> list[bool]:
+    return [tracker.update(mono, value) for mono, value in steps]
 
 
 def test_needs_motion_for_min_seconds():
-    tracker = SustainedMotion(min_seconds=3)
+    tracker = SustainedSignal(min_seconds=3)
     assert feed(tracker, (0, True), (1, True), (2, True), (3, True)) == [False, False, False, True]
 
 
 def test_brief_flicker_never_counts():
-    tracker = SustainedMotion(min_seconds=3, gap_seconds=1)
+    tracker = SustainedSignal(min_seconds=3, gap_seconds=1)
     assert not any(feed(tracker, (0, True), (0.5, True), (5, False), (10, True), (10.5, True)))
 
 
 def test_short_still_gaps_do_not_restart():
-    tracker = SustainedMotion(min_seconds=3, gap_seconds=2)
+    tracker = SustainedSignal(min_seconds=3, gap_seconds=2)
     assert feed(tracker, (0, True), (1.5, False), (2, True), (3, True)) == [False] * 3 + [True]
 
 
 def test_long_gap_restarts_the_count():
-    tracker = SustainedMotion(min_seconds=3, gap_seconds=2)
+    tracker = SustainedSignal(min_seconds=3, gap_seconds=2)
     results = feed(tracker, (0, True), (2, True), (5, False), (6, True), (8, True), (9, True))
     assert results == [False, False, False, False, False, True]
 
 
 def test_stays_sustained_through_short_gap_then_drops():
-    tracker = SustainedMotion(min_seconds=1, gap_seconds=2)
+    tracker = SustainedSignal(min_seconds=1, gap_seconds=2)
     assert feed(tracker, (0, True), (1, True), (2, False), (4, False)) == [False, True, True, False]
 
 
 def test_zero_min_seconds_is_immediate():
-    assert feed(SustainedMotion(min_seconds=0), (0, True)) == [True]
+    assert feed(SustainedSignal(min_seconds=0), (0, True)) == [True]
 
 
 @pytest.mark.parametrize("kwargs", [{"min_seconds": -1}, {"min_seconds": 1, "gap_seconds": -1}])
 def test_rejects_negative_durations(kwargs):
     with pytest.raises(ValueError, match=">= 0"):
-        SustainedMotion(**kwargs)
+        SustainedSignal(**kwargs)
+
+
+def test_reset_forgets_the_run():
+    tracker = SustainedSignal(min_seconds=1)
+    feed(tracker, (0, True))
+    tracker.reset()
+    assert feed(tracker, (1, True)) == [False]
+
+
+def test_sdk_exports_resolve():
+    for name in ipcam.sdk.__all__:
+        assert getattr(ipcam.sdk, name) is not None
+    assert ipcam.sdk.annotations.MOTION.name == "motion"

@@ -2,8 +2,8 @@
 
 !!! info "Status"
     **Built (M2):** [`first_activity`](first-activity.md),
-    [`inactivity`](inactivity.md). **M2.5:** `requires`, public SDK helpers,
-    contract tests (`requires` built; SDK and contract tests in progress).
+    [`inactivity`](inactivity.md). **Built (M2.5):** `requires`, the public
+    SDK helpers below, contract tests (`PluginContract`).
     **Planned (M3):** [`fall_detection`](fall-detection.md).
 
 Plugins are where analysis happens. Each plugin instance watches the frames of
@@ -45,5 +45,5 @@ uses the same tested helpers:
 
 | Helper | Does |
 |---|---|
-| `SustainedSignal` | True once a boolean signal (e.g. "moving", "person present") has held for N seconds, tolerating short gaps. Today's private `SustainedMotion`, generalised. |
+| `SustainedSignal` | `update(now, value)`: true once a boolean signal (e.g. "moving", "person present") has held for N seconds, tolerating short gaps (default 2 s). Feed it `frame.monotonic`. |
 | `DailyWindow` | A local-time window like `05:00-12:00` or `always`, including windows across midnight |

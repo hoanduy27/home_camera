@@ -1,4 +1,4 @@
-"""Daily time windows such as ``"07:00-22:00"`` (private helper module)."""
+"""Daily time windows such as ``"07:00-22:00"``, in household local time."""
 
 import re
 from dataclasses import dataclass

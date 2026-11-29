@@ -4,8 +4,8 @@ import base64
 
 import httpx
 
-from ipcam.events import Event, Severity
 from ipcam.notifiers.base import DEFAULT_TIMEOUT_S, HttpNotifier, notifiers
+from ipcam.sdk import Event, Severity
 
 _PRIORITY = {Severity.INFO: 3, Severity.WARNING: 4, Severity.CRITICAL: 5}
 _EMOJI_TAG = {

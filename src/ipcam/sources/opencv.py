@@ -12,7 +12,7 @@ from typing import Any, Protocol
 import cv2
 import numpy as np
 
-from ipcam.frames import Frame
+from ipcam.sdk import Frame
 from ipcam.sources.base import FrameSource, SourceError, sources
 
 logger = logging.getLogger(__name__)
