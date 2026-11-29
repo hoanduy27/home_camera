@@ -3,8 +3,10 @@
 import re
 from pathlib import Path
 
-from ipcam.app import build_dispatcher
-from ipcam.config import load_config
+import pytest
+
+from ipcam.config import ConfigError, load_config
+from ipcam.runtime import Runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,11 +20,29 @@ def parse_env_example() -> dict[str, str]:
     return env
 
 
-def test_example_config_validates_with_example_env():
-    config = load_config(ROOT / "config.example.yaml", parse_env_example())
-    dispatcher = build_dispatcher(config)
-    dispatcher.close()
-    assert [r.name for r in dispatcher.routes] == ["log", "family-ha", "ntfy"]
+FILLED = "example-value-0123456789"  # stands in for a secret the user fills in
+
+
+def filled_env() -> dict[str, str]:
+    """The example env as a user would complete it: every blank value filled."""
+    return {key: value or FILLED for key, value in parse_env_example().items()}
+
+
+def test_example_config_is_valid_once_env_is_filled_in():
+    runtime = Runtime(load_config(ROOT / "config.example.yaml", filled_env()))
+    try:
+        assert [r.name for r in runtime.dispatcher.routes] == ["log", "family-ha", "ntfy"]
+        assert list(runtime.workers) == ["livingroom"]
+        assert runtime.workers["livingroom"].status.plugins == ["first_activity", "inactivity"]
+        assert runtime.config.api.enabled
+        assert runtime.heartbeat is not None
+    finally:
+        runtime.stop()
+
+
+def test_unfilled_secrets_are_refused():
+    with pytest.raises(ConfigError, match="is not set"):
+        load_config(ROOT / "config.example.yaml", parse_env_example())
 
 
 def test_every_required_variable_is_documented():

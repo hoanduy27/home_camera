@@ -44,17 +44,44 @@ dispatch:
 logging:
   level: INFO
 
-# Coming in M2 (not accepted yet):
-# gateway:
-#   type: mediamtx
-#   url: rtsp://mediamtx:8554
-#   api: http://mediamtx:9997
-#   username: ${GATEWAY_READ_USERNAME}
-#   password: ${GATEWAY_READ_PASSWORD}
-# cameras:
-#   living_room:
-#     name: Living room
-#     source:                       # pulled by the gateway
-#       url: rtsp://${CAM_LIVING_ROOM_HOST}:${CAM_LIVING_ROOM_PORT}/h264_ulaw.sdp
-#       username: ${CAM_LIVING_ROOM_USERNAME}
-#       password: ${CAM_LIVING_ROOM_PASSWORD}
+# ------------------------------------------------------------------ analysis
+# Household timezone: active hours and "first activity" windows use it.
+timezone: ${TZ:-UTC}
+
+# Where camera streams are read from (see docs: Media gateway & protocols).
+# The gateway itself logs into the cameras; ipcam uses the gateway's READ login.
+gateway:
+  type: mediamtx
+  url: rtsp://mediamtx:8554
+  api: http://mediamtx:9997
+  username: ${GATEWAY_READ_USERNAME}
+  password: ${GATEWAY_READ_PASSWORD}
+
+cameras:
+  livingroom:                      # = gateway path name: lowercase, digits, hyphens
+    name: Living room
+    analysis_fps: 2                # frames analysed per second
+    motion:
+      threshold: 25                # grey-level change that counts (1-255)
+      min_area: 0.002              # changed fraction of the image = motion
+    plugins:
+      first_activity:              # "they're up": first sustained motion each day
+        window: "05:00-12:00"
+        min_motion_s: 5
+      inactivity:                  # no motion for N minutes during active hours
+        minutes: 30
+        active_hours: "07:00-22:00"
+        # repeat_minutes: 30       # repeat the alert while still inactive
+
+# Dead-man's switch (Healthchecks.io). Empty URL = disabled.
+heartbeat:
+  url: ${HEALTHCHECKS_PING_URL:-}
+  interval_s: 60
+  max_frame_age_s: 120
+
+# REST API with Swagger UI at http://<host>:8000/docs. Everything except
+# /health needs "Authorization: Bearer <token>".
+api:
+  enabled: true
+  port: 8000
+  token: ${IPCAM_API_TOKEN}
