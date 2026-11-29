@@ -28,7 +28,8 @@ cp .env.example .env               # fill in every value; passwords must not be 
 cp config.example.yaml config.yaml
 uv run task docker:config          # validate compose + .env
 docker compose up -d               # mediamtx + homeassistant
-docker compose logs -f mediamtx    # expect "[path <camera>] [RTSP source] ready"
+docker compose logs -f mediamtx    # expect "[path <camera>] stream is available and online"
+uv run task gateway:test           # end-to-end check (see below)
 ```
 
 Then open Home Assistant on port 8123 to create the owner account, and send
@@ -46,6 +47,33 @@ docker compose --profile nvr up -d
 
 On hosts with an Intel iGPU, uncomment the `/dev/dri` device in
 `docker-compose.yml` and switch Frigate's detector to OpenVINO.
+
+## Testing the gateway
+
+```sh
+uv run task gateway:test                         # everything
+uv run task gateway:test -- --cameras livingroom # one camera
+uv run task gateway:test -- --no-cameras         # permissions/ingest only
+```
+
+`scripts/test-gateway.sh` checks, printing PASS/FAIL and never credentials:
+
+- the control API refuses anonymous requests and answers the read login;
+- each pulled camera is delivering video, can be watched with the read
+  login, and refuses no-login and publish-login viewers;
+- publishers cannot take over a pulled camera's path, and the read login
+  cannot publish;
+- RTSP and SRT pushes of a test pattern work end to end, and their temporary
+  paths disappear afterwards.
+
+Exit code 0 = all passed, 1 = a check failed, 2 = setup problem (gateway not
+running, wrong credentials, missing ffmpeg). Exported variables override
+`.env`. Run it after any gateway/camera change and with the monthly
+`test-notify` check. CI runs it with `--no-cameras` against a throwaway
+gateway.
+
+To look at a camera yourself: `vlc --rtsp-tcp rtsp://localhost:8554/<camera>`
+and log in with the read credentials.
 
 ## Adding a camera
 
