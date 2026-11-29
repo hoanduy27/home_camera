@@ -55,7 +55,10 @@ class Inactivity(Plugin):
             dt = gap if 0 < gap <= self.max_gap_s else 0.0
         self._last_mono = frame.monotonic
         if active and not self._was_active:
-            self.idle_s = 0.0  # a new active period starts counting from zero
+            # A new active period starts from zero; the interval since the previous
+            # frame lies (partly) outside active hours, so it doesn't count either.
+            self.idle_s = 0.0
+            dt = 0.0
         self._was_active = active
 
         if moving:
