@@ -8,6 +8,8 @@ motion (`min_motion_s`, default 5 s) inside `window` (default
 night-time trip to the kitchen, is ignored.
 
 ```yaml
+detectors:
+  motion: {}
 plugins:
   first_activity: {window: "05:00-12:00", min_motion_s: 5}
 ```

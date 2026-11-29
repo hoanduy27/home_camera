@@ -5,6 +5,20 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M2.5a: detector stage built.** Motion detection moved out of the core
+  into the `motion` detector (`ipcam.detectors`), with the same algorithm and
+  defaults. It now also reports the changed region's bounding box. Frames are immutable and
+  carry typed annotations (`Key[T]`, `MOTION`) instead of `motion` / `moving`
+  fields. Each camera lists `detectors:`, which are ordered by
+  `provides` / `requires`. Startup rejects gaps, duplicates and cycles. Plugins
+  declare `requires` (`first_activity` and `inactivity` need `MOTION`), and a
+  camera whose detectors don't provide them fails to start, naming the
+  detectors that would. The old camera-level `motion:` key fails with a
+  migration hint. A failing detector is logged once and shown as `last_error`
+  in `/cameras`, which also lists the camera's detectors. Dependent detectors
+  and plugins skip that frame.
+  **Config change:** move `motion:` under `detectors:` (see
+  `config.example.yaml`).
 - **M2.5 planned: contributor toolkit (D-015).** ipcam is to become a
   toolkit people extend in every layer. Before M3, motion moves out of the
   core into a new **detector stage**: typed annotations with `provides` /
