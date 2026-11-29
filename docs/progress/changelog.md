@@ -5,6 +5,10 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **M2 unit tests.** All M2 modules tested (347 tests, 99.8 % coverage),
+  including the API's OpenAPI/Swagger contract and a real FFmpeg round trip.
+  Found and fixed a bug: the first inactivity alert of a morning could come
+  up to 30 s early because night-time leaked into the fresh count.
 - **M2 in progress.** Gateways (`mediamtx`, `static`), OpenCV/FFmpeg source
   with latest-frame grabbing (D-011), motion detector, `first_activity` and
   `inactivity` plugins, camera workers with reconnect backoff, heartbeat with
