@@ -10,9 +10,14 @@ pose backends and notifiers are swappable via registries.
 ## Quick start (development)
 
 ```sh
-uv sync
-task check   # or: uv run ruff check && uv run pytest
-task docs:serve
+uv run task setup      # venv, betterleaks, git hooks (needs uv + Go)
+uv run task check      # secrets + lint + tests + docs
+uv run task docs:serve
 ```
 
-See [docs/development.md](docs/development.md).
+`main` is protected: work on a `feat/…` branch and open a PR. See
+[docs/development.md](docs/development.md).
+
+## License
+
+[Apache-2.0](LICENSE).

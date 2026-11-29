@@ -3,6 +3,8 @@ name = "ipcam"
 version = "0.1.0"
 description = "Ambient home safety monitoring: camera analysis plugins (fall, inactivity, activity) with pluggable notifiers."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "hoanduy27", email = "hoanduy27@gmail.com" }]
 requires-python = ">=3.12"
 dependencies = [

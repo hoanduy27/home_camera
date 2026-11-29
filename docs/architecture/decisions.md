@@ -98,3 +98,15 @@ substance — supersede it with a new one.
   the code.
 - **Consequences:** adds FastAPI + an ASGI server (uvicorn) as runtime
   dependencies.
+
+## D-010 — Apache-2.0 licence { #d-010 }
+
+- **Status:** accepted (2026-11-29)
+- **Context:** the repository is public; without a licence nobody may reuse
+  it.
+- **Decision:** Apache-2.0 — permissive, with an explicit patent grant.
+- **Consequences:** AGPL-3.0 components (Ultralytics YOLO code/weights) are
+  never vendored or made a required dependency; they stay an optional
+  dev/export tool or optional extra that users install themselves. A
+  permissively licensed pose model (e.g. RTMPose) remains the fallback if
+  that becomes a problem. Refines [D-001](#d-001).

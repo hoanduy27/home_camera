@@ -5,6 +5,7 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **Licence.** Apache-2.0 (D-010).
 - **M1 — core alert path.** `Registry[T]` (decorator + lazy entry points,
   option checking), `Event`/`Severity` with the `ipcam.event/v1` JSON form,
   YAML config with `${VAR:-default}` expansion (pydantic-validated),

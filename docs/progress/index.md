@@ -19,5 +19,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 ## Open questions
 
 - Strict type checker (basedpyright / mypy) alongside ruff?
-- Licence for the public repo (none yet = all rights reserved).
 - Confirm proposed decisions [D-001 and D-003](../architecture/decisions.md).
