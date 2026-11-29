@@ -3,13 +3,26 @@
 Dated log of development changes, newest first. One entry per change set:
 what changed, why, and which milestone it advances.
 
+## 2026-11-30
+
+- **M2 done.** Live test with the real camera through the gateway, ipcam in
+  its container: "Up and moving" (info), "No movement for 2 min" (warning,
+  with snapshot) and "Movement again" (info) all reached the phone via ntfy,
+  with no delivery failures. Test thresholds: 2 min inactivity, windows
+  `always`.
+- **API on port 8001.** The default API port moves from 8000 to 8001 so
+  ipcam doesn't clash with the docs server (`task docs:serve`).
+- **Lesson: set `TZ`.** With `TZ=UTC` on a UTC+7 host, alert texts showed
+  UTC times, and the daily windows (`05:00-12:00`, active hours) would sit
+  7 h off. The deployment docs now call this out.
+
 ## 2026-11-29
 
 - **Frigate config out of the repo.** Frigate rewrote the tracked
   `deploy/frigate/config.yml` (it stamps `version:`). It now gets a writable,
   git-ignored `data/frigate/config/`, seeded once from the template by a
   one-shot `frigate-config` service; its database persists there too.
-- **ipcam deployed as a service.** The image runs `ipcam run` (API on 8001,
+- **ipcam deployed as a service.** The image runs `ipcam run` (API on 8000,
   416 MB with OpenCV); compose restarts it and health-checks `/health`. The
   example config and `.env` cover gateway, camera, plugins, heartbeat and
   API token. Verified in a container against the real camera.

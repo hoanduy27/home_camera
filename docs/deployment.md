@@ -33,6 +33,15 @@ uv run task gateway:test           # end-to-end gateway check (see below)
 docker compose ps ipcam            # expect "(healthy)"
 ```
 
+!!! warning "Set `TZ` to the household's timezone"
+    `TZ` in `.env` (e.g. `Europe/Berlin`) becomes ipcam's `timezone`. Every
+    daily window — the "they're up" window, inactivity active hours — and the
+    times in alert texts use it. Left at `UTC` on a non-UTC household, the
+    windows silently shift by the offset. After changing `.env` or
+    `config.yaml`, recreate the container (`docker compose up -d
+    --force-recreate ipcam`): a restart keeps the old environment, and the
+    single-file config mount can keep pointing at the old file.
+
 ipcam's API is then at `http://<host>:8001`, with Swagger UI at
 `http://<host>:8001/docs` (click *Authorize* and paste `IPCAM_API_TOKEN`).
 For example:
