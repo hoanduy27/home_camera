@@ -17,6 +17,7 @@ uv run task secrets:history  # credential-leak scan of every commit
 uv run task gateway:test     # end-to-end test of the running MediaMTX gateway
 uv run task docs:serve       # live docs preview
 uv run task docs:e2e         # browser tests of the docs (Mermaid viewer)
+uv run task example:test     # install examples/ipcam-example-plugin, run its tests, check discovery
 uv run task check            # secrets + lint + test + docs build
 ```
 
@@ -60,7 +61,7 @@ other feature branches) and on pushes to `main` after merge:
 cp .env.example .env               # fill in; .env is git-ignored
 cp config.example.yaml config.yaml # git-ignored
 set -a; . ./.env; set +a
-uv run ipcam check-config
+uv run ipcam check-config         # also warns about secret-named variables under 12 characters
 uv run ipcam test-notify
 ```
 

@@ -1,0 +1,4 @@
+class_suffix = "Detector"
+contract = "DetectorContract"
+docs_dir = "docs/architecture/detectors"
+test_imports = ["from ipcam.testing import DetectorContract"]

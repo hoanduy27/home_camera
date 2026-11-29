@@ -1,0 +1,36 @@
+"""``$name``: TODO say in one line where this notifier delivers events."""
+
+import httpx
+
+from ipcam.sdk import Event, HttpNotifier, notifiers
+
+
+@notifiers.register("$name")
+class $cls(HttpNotifier):
+    """POST each event as ``ipcam.event/v1`` JSON to *url* (TODO: your service).
+
+    Errors never contain the URL or token: ``HttpNotifier`` raises
+    ``NotificationError`` with only the service name and status.
+    """
+
+    service = "$name"
+
+    def __init__(
+        self,
+        *,
+        url: str,
+        token: str | None = None,
+        timeout: float = 10.0,
+        client: httpx.Client | None = None,
+    ) -> None:
+        """Deliver to *url*; *token* (from ``$${ENV}``) is sent as a bearer token."""
+        if not url:
+            msg = "url must not be empty"
+            raise ValueError(msg)
+        super().__init__(timeout=timeout, client=client)
+        self._url = url
+        self._headers = {"Authorization": f"Bearer {token}"} if token else {}
+
+    def send(self, event: Event) -> None:
+        """Deliver *event* or raise ``NotificationError``."""
+        self._request("POST", self._url, json=event.to_dict(), headers=self._headers)

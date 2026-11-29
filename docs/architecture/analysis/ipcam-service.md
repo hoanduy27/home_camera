@@ -4,8 +4,8 @@
     **Built:** registries, events, config, dispatcher, notifiers (M1);
     gateways, sources, motion detection, `first_activity` and `inactivity`
     plugins, camera workers, heartbeat, REST API (M2); detector stage with
-    `motion` as a detector, `ipcam.sdk`, `ipcam.testing` (M2.5). **In
-    progress (M2.5):** `ipcam new` ([D-015](../decisions.md#d-015)). **Planned:** `yolo_pose`, `tracker`,
+    `motion` as a detector, `ipcam.sdk`, `ipcam.testing`, `ipcam new`
+    (M2.5, [D-015](../decisions.md#d-015)). **Planned:** `yolo_pose`, `tracker`,
     `fall_detection`, `replay` (M3); privacy mode (M5).
 
 The Python service in this repo. One process, one worker thread per camera.
@@ -26,7 +26,8 @@ src/ipcam/
 ├── api.py           # FastAPI app (Swagger at /docs)
 ├── app.py           # notifier/dispatcher wiring
 ├── logs.py          # logging with secret redaction
-├── cli.py           # run / check-config / test-notify / plugins (+ new, replay)
+├── cli.py           # run / check-config / test-notify / plugins / new (+ replay in M3)
+├── scaffold.py      # `ipcam new`: renders templates/<kind>/ into this repo or a package
 ├── sdk/             # stable public API for components (annotations, SustainedSignal, DailyWindow)
 ├── testing/         # fakes + contract tests for contributors (needs ipcam[testing])
 ├── gateways/        # mediamtx, static (go2rtc later)

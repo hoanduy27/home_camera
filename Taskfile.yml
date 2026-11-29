@@ -103,6 +103,14 @@ tasks:
       - task: test
       - task: docs:build
 
+  example:test:
+    desc: Install the example external package into the venv, run its tests, check it is discovered
+    cmds:
+      - uv pip install --no-deps -e examples/ipcam-example-plugin
+      - uv run --no-sync pytest -p no:cacheprovider --rootdir examples/ipcam-example-plugin examples/ipcam-example-plugin/tests
+      - uv run --no-sync ipcam plugins | grep -qx "  night_wander"
+      - echo "night_wander discovered through its entry point"
+
   docs:serve:
     desc: Serve docs locally with live reload
     cmds: [uv run zensical serve]

@@ -1,0 +1,20 @@
+# `$name`
+
+!!! info "Status: planned"
+
+TODO: what the plugin notices, for whom, and why it matters.
+
+Emits `$name.detected` (info) once motion has lasted `min_motion_s`.
+
+```yaml
+detectors:
+  motion: {}
+plugins:
+  $name: {min_motion_s: 5}
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `min_motion_s` | 5 | Seconds of sustained motion before the event |
+
+Requires `MOTION` from the [`motion` detector](../detectors/motion.md).

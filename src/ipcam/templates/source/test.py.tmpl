@@ -1,0 +1,24 @@
+"""Contract test for the ``$name`` source."""
+
+from collections.abc import Mapping
+
+import cv2
+import numpy as np
+
+$imports
+
+
+class Test${cls}Contract(SourceContract):
+    """Every source passes the source contract."""
+
+    component = $cls
+    name = "$name"
+    invalid_options = ({"fps": 0},)
+
+    def options(self) -> Mapping[str, object]:
+        """Three small images in the test's temporary folder."""
+        for index in range(3):
+            path = self.tmp_path / f"frame-{index}.jpg"
+            if not path.exists():
+                cv2.imwrite(str(path), np.full((48, 64, 3), index * 100, np.uint8))
+        return {"camera": "contract-cam", "url": str(self.tmp_path)}

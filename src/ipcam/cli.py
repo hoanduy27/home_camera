@@ -2,10 +2,11 @@
 
 import argparse
 import os
+import re
 import signal
 import sys
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from importlib.resources import files
 from pathlib import Path
 from typing import TextIO
@@ -20,8 +21,13 @@ from ipcam.events import Event, Severity
 from ipcam.logs import setup_logging
 from ipcam.registry import Registry
 from ipcam.runtime import Runtime
+from ipcam.scaffold import ScaffoldError, kinds, plan, write
 
 DEFAULT_CONFIG = "config.yaml"
+WEAK_SECRET_LENGTH = 12
+"""Secrets shorter than this are guessable, and too short to be masked reliably in logs."""
+SECRET_NAME = re.compile(r"PASSWORD|TOKEN|SECRET", re.IGNORECASE)
+"""Environment variable names that hold secrets."""
 
 
 def load_test_snapshot() -> bytes:
@@ -61,6 +67,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="only this notifier (repeatable; default: all enabled)",
     )
     test.add_argument("--no-snapshot", action="store_true", help="send without an image")
+
+    new = sub.add_parser("new", help="scaffold a component: module, contract test and docs page")
+    new.add_argument("kind", choices=kinds(), help="component kind")
+    new.add_argument("name", help="registered name, e.g. night_wander")
+    new.add_argument(
+        "--package",
+        type=Path,
+        metavar="DIR",
+        help="create it in the external package at DIR instead of this repo",
+    )
+    new.add_argument(
+        "--root", type=Path, default=Path(), help="repository root (default: current directory)"
+    )
     return parser
 
 
@@ -78,7 +97,22 @@ def cmd_check_config(args: argparse.Namespace, out: TextIO) -> int:
     names = ", ".join(r.name for r in runtime.dispatcher.routes) or "none"
     cameras = ", ".join(runtime.workers) or "none"
     print(f"config OK: {args.config} (notifiers: {names}; cameras: {cameras})", file=out)
+    for name in weak_secrets(config.secrets, os.environ):
+        print(
+            f"warning: {name} is shorter than {WEAK_SECRET_LENGTH} characters; "
+            "use a longer random value",
+            file=out,
+        )
     return 0
+
+
+def weak_secrets(used: Collection[str], env: Mapping[str, str]) -> list[str]:
+    """Names of secret-looking variables the config uses whose values are short."""
+    return sorted(
+        name
+        for name, value in env.items()
+        if SECRET_NAME.search(name) and value in used and len(value) < WEAK_SECRET_LENGTH
+    )
 
 
 def _wait_for_signal() -> None:
@@ -149,11 +183,28 @@ def cmd_test_notify(args: argparse.Namespace, out: TextIO) -> int:
     return 1 if result.failed or not result.delivered else 0
 
 
+def cmd_new(args: argparse.Namespace, out: TextIO) -> int:
+    """Write a new component's files; exit 1 (writing nothing) if any already exists."""
+    try:
+        scaffold = plan(args.kind, args.name, root=args.root, package=args.package)
+    except ScaffoldError as exc:
+        print(f"error: {exc}", file=out)
+        return 1
+    write(scaffold)
+    for path in scaffold.files:
+        print(f"  created {path}", file=out)
+    print("next:", file=out)
+    for step in scaffold.next_steps:
+        print(f"  - {step}", file=out)
+    return 0
+
+
 COMMANDS: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
     "run": cmd_run,
     "check-config": cmd_check_config,
     "plugins": cmd_plugins,
     "test-notify": cmd_test_notify,
+    "new": cmd_new,
 }
 
 

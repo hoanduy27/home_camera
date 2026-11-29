@@ -1,0 +1,33 @@
+"""``$name``: TODO say in one line which media server this gateway reads from."""
+
+from ipcam.sdk import MediaGateway, gateways, with_credentials
+
+PLACEHOLDER = "{camera}"
+"""Replaced by the camera id in ``url_template``."""
+
+
+@gateways.register("$name")
+class $cls(MediaGateway):
+    """Build each camera's stream URL from *url_template* (TODO: your server).
+
+    Credentials are separate options, URL-encoded into the URL here; never
+    put them in config URLs, and never log the result.
+    """
+
+    def __init__(
+        self,
+        *,
+        url_template: str = "rtsp://localhost:8554/{camera}",
+        username: str | None = None,
+        password: str | None = None,
+    ) -> None:
+        """*url_template* contains ``{camera}``; the login is the read account."""
+        if PLACEHOLDER not in url_template:
+            msg = f"url_template must contain {PLACEHOLDER}"
+            raise ValueError(msg)
+        self._template = url_template
+        self._login = (username, password)
+
+    def stream_url(self, camera: str) -> str:
+        """Return the (authenticated) stream URL of *camera*."""
+        return with_credentials(self._template.format(camera=camera), *self._login)

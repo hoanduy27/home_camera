@@ -16,7 +16,7 @@ from ipcam.detectors.base import Detector, DetectorContext, detectors
 from ipcam.events import Event, Severity
 from ipcam.frames import Annotations, Frame, Key
 from ipcam.gateways.base import MediaGateway, gateways, with_credentials
-from ipcam.notifiers.base import NotificationError, Notifier, notifiers
+from ipcam.notifiers.base import HttpNotifier, NotificationError, Notifier, notifiers
 from ipcam.plugins.base import Plugin, PluginContext, plugins
 from ipcam.registry import Registry, RegistryError
 from ipcam.sdk import annotations
@@ -32,6 +32,7 @@ __all__ = [
     "Event",
     "Frame",
     "FrameSource",
+    "HttpNotifier",
     "Key",
     "MediaGateway",
     "NotificationError",

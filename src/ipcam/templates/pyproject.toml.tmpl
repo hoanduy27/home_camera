@@ -1,0 +1,36 @@
+[project]
+name = "$dist"
+version = "0.1.0"
+description = "Components for ipcam."
+requires-python = ">=3.12"
+dependencies = ["ipcam"]
+
+[project.optional-dependencies]
+test = ["ipcam[testing]"]
+
+$entry_point
+
+[build-system]
+requires = ["uv_build>=0.9.24,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+xfail_strict = true
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = ["D203", "D213", "COM812", "ISC001", "CPY001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004", "INP001", "SLF001", "S105", "S106"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

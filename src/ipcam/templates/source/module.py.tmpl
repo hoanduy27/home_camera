@@ -1,0 +1,53 @@
+"""``$name``: TODO say in one line where this source gets frames from."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import cv2
+
+from ipcam.sdk import Frame, FrameSource, SourceError, sources
+
+
+@sources.register("$name")
+class $cls(FrameSource):
+    """Read the JPEG images in the folder *url* in name order, then end (TODO: yours).
+
+    Frames are stamped at *fps* from the open time, so replays are
+    deterministic. Error messages never contain URLs: they may hold credentials.
+    """
+
+    def __init__(self, *, camera: str, url: str, fps: float = 1.0) -> None:
+        """Open the folder *url* for *camera*."""
+        if fps <= 0:
+            msg = "fps must be > 0"
+            raise ValueError(msg)
+        self.camera = camera
+        self._paths = sorted(Path(url).glob("*.jpg"))
+        if not self._paths:
+            msg = f"no images for camera {camera!r}"
+            raise SourceError(msg)
+        self._interval = 1.0 / fps
+        self._start = datetime.now(UTC)
+        self._index = 0
+
+    def read(self, timeout: float) -> Frame | None:  # noqa: ARG002 - files never wait
+        """Return the next image as a frame; raise ``SourceError`` at the end."""
+        if self._index >= len(self._paths):
+            msg = f"camera {self.camera!r}: end of images"
+            raise SourceError(msg)
+        image = cv2.imread(str(self._paths[self._index]), cv2.IMREAD_COLOR)
+        if image is None:
+            msg = f"camera {self.camera!r}: unreadable image"
+            raise SourceError(msg)
+        offset = self._index * self._interval
+        self._index += 1
+        return Frame(
+            camera=self.camera,
+            image=image,
+            time=self._start + timedelta(seconds=offset),
+            monotonic=offset,
+        )
+
+    def close(self) -> None:
+        """Nothing to release; safe to call twice."""
+        self._index = len(self._paths)

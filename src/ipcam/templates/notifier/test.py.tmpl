@@ -1,0 +1,31 @@
+"""Contract test for the ``$name`` notifier."""
+
+from collections.abc import Mapping
+
+import httpx
+
+$imports
+
+URL = "https://example.invalid/hook"
+TOKEN = "fake-token"  # not a real credential
+
+
+def client(status: int) -> httpx.Client:
+    """An HTTP client that answers every request with *status*, offline."""
+    return httpx.Client(transport=httpx.MockTransport(lambda _request: httpx.Response(status)))
+
+
+class Test${cls}Contract(NotifierContract):
+    """Every notifier passes the notifier contract."""
+
+    component = $cls
+    name = "$name"
+    invalid_options = ({"url": ""},)
+
+    def options(self) -> Mapping[str, object]:
+        """Fake endpoint and token; the mock client never touches the network."""
+        return {"url": URL, "token": TOKEN, "client": client(200)}
+
+    def failing(self) -> Notifier:
+        """A notifier whose service answers HTTP 500."""
+        return $cls(url=URL, token=TOKEN, client=client(500))

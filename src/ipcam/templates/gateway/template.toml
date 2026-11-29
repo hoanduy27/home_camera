@@ -1,0 +1,4 @@
+class_suffix = "Gateway"
+contract = "GatewayContract"
+docs_dir = "docs/architecture/ingest"
+test_imports = ["from ipcam.testing import GatewayContract"]

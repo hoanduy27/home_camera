@@ -1,0 +1,11 @@
+"""Contract test for the ``$name`` detector."""
+
+$imports
+
+
+class Test${cls}Contract(DetectorContract):
+    """Every detector passes the detector contract."""
+
+    component = $cls
+    name = "$name"
+    invalid_options = ({"scale": 0},)

@@ -5,6 +5,29 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M2.5 done (integration).** On the real camera through MediaMTX, "they're
+  up" and inactivity fired live with the detector stage. A scripted clip gave
+  the same events at the same media-time offsets in the M2, M2.5a, M2.5b and
+  M2.5c images. Also verified:
+  - a detector failing on every frame reaches the heartbeat as `/fail`;
+  - a camera URL carrying a login doesn't leak it into `last_error` or logs;
+  - a detector scaffolded with `ipcam new --package` in a clean environment
+    passes its contract tests, is discovered through its entry point, and
+    runs in the pipeline alongside `motion`.
+- **M2.5c: `ipcam new` and the example package.** `ipcam new <kind> <name>`
+  scaffolds a working component, its contract test and a docs page, for any
+  registry kind. `--package <dir>` targets an external package and writes its
+  `pyproject.toml` with the entry point. Tests lint every generated kind with
+  the repo's rules and run each generated package's contract test in a
+  subprocess. `examples/ipcam-example-plugin` (`night_wander`: sustained
+  motion at night) was created with the scaffolder. A new CI job
+  (`task example:test`) installs it, runs its tests and checks ipcam
+  discovers it. Also: `HttpNotifier` is exported from the SDK
+  ([D-016](../architecture/decisions.md#d-016)). `Registry.unregister()` and
+  `ipcam.testing.registered()` handle test-only components.
+  `check-config` warns about secret-named variables
+  (`*PASSWORD*`, `*TOKEN*`, `*SECRET*`) shorter than 12 characters. Such
+  values are guessable, and logs only mask secrets of 6 or more characters.
 - **M2.5b: `ipcam.sdk` and `ipcam.testing`.** Components now import from
   one public surface, `ipcam.sdk`: base classes, contexts, registries,
   `Frame` / `Key`, `Event` / `Severity`, the standard annotations, and the

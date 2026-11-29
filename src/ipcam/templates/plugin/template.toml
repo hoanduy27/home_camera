@@ -1,0 +1,8 @@
+class_suffix = ""
+contract = "PluginContract"
+docs_dir = "docs/architecture/plugins"
+test_imports = [
+    "from ipcam.sdk import Frame",
+    "from ipcam.sdk.annotations import MOTION, Motion",
+    "from ipcam.testing import PluginContract, make_frame",
+]
