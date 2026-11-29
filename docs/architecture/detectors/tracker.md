@@ -6,12 +6,20 @@ Requires `PEOPLE`, provides `TRACKS`: each person gets a `track_id` that stays
 the same from frame to frame. Fall detection needs this to follow one
 person's hip height over time, even when someone else walks through.
 
-- **Algorithm:** greedy association on box IoU, with keypoint distance as
-  the tie-breaker. IoUs in the same 0.05 step count as a tie. Then the
-  detection whose confident keypoints moved least (relative to the box
-  diagonal) wins. A pair needs at least `min_iou` overlap, and unmatched
-  detections start new tracks. It's pure NumPy, so it is unit-tested with
-  synthetic boxes, needs no model and adds no dependency.
+- **Algorithm:** two greedy stages, as in ByteTrack. Detections left
+  unmatched by both start new tracks. It's pure NumPy, so it is unit-tested
+  with synthetic boxes, needs no model and adds no dependency.
+    1. **Box IoU** of at least `min_iou` (0.3). IoUs in the same 0.05 step
+       count as a tie. Then the detection whose confident keypoints moved
+       least (relative to the box diagonal) wins.
+    2. **Body distance**, for what stage 1 left unmatched. The body point (hip
+       midpoint, else box centre) may have moved at most `max_body_distance`
+       (1.0) body lengths. A body length is the longer side of the track's
+       box, the same whether upright or lying. Closest pairs go first.
+       This stage exists for falls: a tall box becomes a wide one (IoU ~0.1
+       on real detections) while the hips move less than one body length.
+       With IoU alone the fall would start a new track already lying, and
+       never be reported.
 - **Missed detections don't end a track at once.** A track survives
   `max_missed_s` without a match (default a few seconds), because a fallen
   person is often partly hidden or detected poorly. `Track.last_seen` tells
@@ -22,7 +30,7 @@ person's hip height over time, even when someone else walks through.
 
 ```yaml
 detectors:
-  tracker: {max_missed_s: 5, min_iou: 0.3, keypoint_min_score: 0.3}
+  tracker: {max_missed_s: 5, min_iou: 0.3, max_body_distance: 1.0, keypoint_min_score: 0.3}
 ```
 
 A stronger tracker (ByteTrack, or appearance features) can replace it

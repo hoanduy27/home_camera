@@ -5,6 +5,25 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M3 fixes from integration with the real models.**
+    - **Tracker kept no identity through a fall (blocking):** on real
+      YOLO-pose and RTMO output the upright and lying boxes overlap by
+      IoU ~0.13. The fall started a new track already lying, so
+      `fall_detection` never fired. A second association stage now pairs
+      leftovers by body-point distance (at most one body length), so the
+      fallen person keeps their track. A regression test runs tracker →
+      `FallAnalyzer` on both models' real detections of a synthetic fall
+      clip: one `fall.confirmed`, same track. The fixtures store boxes and
+      keypoints only.
+    - **Per-person cooldowns** ([D-018](../architecture/decisions.md#d-018)):
+      events gain an optional `subject` (`track:<id>` for falls) that is part
+      of the cooldown key. A second person's fall is no longer swallowed by
+      the first one's 30 s cooldown.
+    - **Docs:** the RTMO zip unpacks flat (`end2end.onnx` + JSON), so
+      `model: /models/rtmo-s` works as is.
+    - Measured by integration on a laptop CPU: `yolo_pose` ~35 ms mean (p95
+      55), `rtmo_pose` (rtmo-s) ~85 ms (p95 112). Keypoints match the upstream
+      libraries: RTMO exactly, YOLO within 1–1.6 px.
 - **M3 code: pose, tracking, fall detection, replay.**
     - Three pose detectors provide `PEOPLE`. `yolo_pose` runs on OpenVINO and
       `yolo_pose_ultralytics` on PyTorch; they share one YOLO-pose decoder.

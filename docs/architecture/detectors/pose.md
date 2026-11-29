@@ -109,7 +109,7 @@ are larger. All take 640 × 640 inputs:
 mkdir -p models/rtmo-s && cd models/rtmo-s
 curl -LO https://download.openmmlab.com/mmpose/v1/projects/rtmo/onnx_sdk/rtmo-s_8xb32-600e_body7-640x640-dac2bf74_20231211.zip
 unzip rtmo-s_8xb32-600e_body7-640x640-dac2bf74_20231211.zip
-find . -name '*.onnx'      # point `model:` at this file (or the folder that holds it)
+ls      # end2end.onnx, deploy.json, detail.json, pipeline.json (unpacked flat)
 ```
 
 | Size | Archive |
@@ -118,7 +118,7 @@ find . -name '*.onnx'      # point `model:` at this file (or the folder that hol
 | `rtmo-l` | `https://download.openmmlab.com/mmpose/v1/projects/rtmo/onnx_sdk/rtmo-l_16xb16-600e_body7-640x640-b37118ce_20231211.zip` |
 
 ```yaml
-people: {type: rtmo_pose, model: /models/rtmo-s/<folder>/end2end.onnx, runtime: openvino}
+people: {type: rtmo_pose, model: /models/rtmo-s, runtime: openvino}   # the folder with end2end.onnx
 ```
 
 ## Cost
