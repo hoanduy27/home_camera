@@ -1,0 +1,78 @@
+# Home-machine stack. Secrets come from .env (copy .env.example).
+#
+#   docker compose up -d                       # gateway + Home Assistant
+#   docker compose --profile nvr up -d         # ... plus Frigate
+#   docker compose run --rm ipcam test-notify  # send a test alert
+#
+# ipcam has no long-running service yet (arrives in M2), so it runs on demand.
+
+name: ipcam
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  mediamtx:
+    <<: *restart
+    image: bluenviron/mediamtx:1.21.4
+    volumes:
+      - ./deploy/mediamtx/mediamtx.yml:/mediamtx.yml:ro
+    environment:
+      MTX_AUTHINTERNALUSERS_0_USER: ${GATEWAY_READ_USERNAME:?set in .env}
+      MTX_AUTHINTERNALUSERS_0_PASS: ${GATEWAY_READ_PASSWORD:?set in .env}
+      MTX_AUTHINTERNALUSERS_1_USER: ${GATEWAY_PUBLISH_USERNAME:?set in .env}
+      MTX_AUTHINTERNALUSERS_1_PASS: ${GATEWAY_PUBLISH_PASSWORD:?set in .env}
+      # One line per pulled camera. Percent-encode special characters in the
+      # password (e.g. @ -> %40). Cameras without auth: drop the "user:pass@".
+      MTX_PATHS_LIVINGROOM_SOURCE: rtsp://${CAM_LIVING_ROOM_USERNAME}:${CAM_LIVING_ROOM_PASSWORD}@${CAM_LIVING_ROOM_HOST:?set in .env}:${CAM_LIVING_ROOM_PORT:-554}/${CAM_LIVING_ROOM_STREAM_PATH:-}
+    ports:
+      - "8554:8554"         # RTSP (readers, RTSP publish)
+      - "8889:8889"         # WebRTC / WHIP
+      - "8890:8890/udp"     # SRT
+      - "8189:8189/udp"     # WebRTC ICE
+      - "127.0.0.1:9997:9997"  # control API: host-local only
+
+  homeassistant:
+    <<: *restart
+    image: ghcr.io/home-assistant/home-assistant:stable
+    volumes:
+      - ./data/homeassistant:/config
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      TZ: ${TZ:-UTC}
+    ports:
+      - "8123:8123"
+
+  ipcam:
+    build: .
+    image: ipcam:local
+    profiles: [cli]          # on-demand until `ipcam run` exists (M2)
+    env_file: .env
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+    depends_on:
+      - mediamtx
+
+  frigate:
+    <<: *restart
+    image: ghcr.io/blakeblackshear/frigate:stable
+    profiles: [nvr]
+    shm_size: "256mb"
+    volumes:
+      - ./deploy/frigate/config.yml:/config/config.yml
+      - ./data/frigate/media:/media/frigate
+      - /etc/localtime:/etc/localtime:ro
+      - type: tmpfs
+        target: /tmp/cache
+        tmpfs:
+          size: 1000000000
+    environment:
+      FRIGATE_GATEWAY_USERNAME: ${GATEWAY_READ_USERNAME:?set in .env}
+      FRIGATE_GATEWAY_PASSWORD: ${GATEWAY_READ_PASSWORD:?set in .env}
+    # Intel iGPU for OpenVINO / VAAPI (remove on hosts without /dev/dri):
+    # devices:
+    #   - /dev/dri:/dev/dri
+    ports:
+      - "8971:8971"         # Frigate UI (authenticated)
+    depends_on:
+      - mediamtx

@@ -37,7 +37,11 @@ hand or use pip.
   `sources/`, `pose/`, `plugins/`, `notifiers/`.
 - `tests/` — pytest, mirrors the package structure.
 - `docs/` — Zensical site (`zensical.toml`): `architecture/`, `progress/`,
-  `caveats.md`, `development.md`.
+  `caveats.md`, `deployment.md`, `development.md`.
+- `Dockerfile`, `docker-compose.yml`, `deploy/` — container stack. Committed
+  configs hold **no credentials**: secrets reach containers as env vars from
+  `.env` (MediaMTX via `MTX_*`, Frigate via `FRIGATE_*`). Validate with
+  `uv run task docker:config`.
 
 ## Code conventions
 

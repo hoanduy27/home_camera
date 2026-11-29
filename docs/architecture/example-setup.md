@@ -11,7 +11,9 @@
 - **IP Webcam** app: `http://<ip>:8080/video` (MJPEG) and
   `rtsp://<ip>:8080/h264_ulaw.sdp` (RTSP). Username/password set in the app.
 - Worn battery that shuts off at 30–35 %: keep it on the charger permanently.
-- On the home LAN, so MediaMTX **pulls** its RTSP stream.
+- On the home LAN, so MediaMTX **pulls** its RTSP stream. In `.env`:
+  `CAM_LIVING_ROOM_PORT=8080`, `CAM_LIVING_ROOM_STREAM_PATH=h264_ulaw.sdp`, plus
+  the username/password set in the app.
 
 ## Server: old laptop
 

@@ -5,6 +5,13 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **Docker.** Multi-stage, non-root `Dockerfile` (144 MB); `docker-compose.yml`
+  with MediaMTX, Home Assistant, ipcam (on demand until M2) and Frigate
+  (profile `nvr`); credential-free `deploy/` configs with secrets injected
+  from `.env`; *Deployment* guide; `docker:*` tasks; CI job building and
+  smoke-testing the image. D-003 accepted. Verified MediaMTX auth and
+  env-injected camera sources locally; readiness uses the API's `available`
+  field.
 - **Licence.** Apache-2.0 (D-010).
 - **M1 — core alert path.** `Registry[T]` (decorator + lazy entry points,
   option checking), `Event`/`Severity` with the `ipcam.event/v1` JSON form,

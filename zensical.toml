@@ -21,6 +21,7 @@ nav = [
     "progress/index.md",
     { "Changelog" = "progress/changelog.md" },
   ] },
+  { "Deployment" = "deployment.md" },
   { "Development" = "development.md" },
 ]
 
