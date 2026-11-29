@@ -72,6 +72,7 @@ ignore = [
     "S105",    # fake credentials are test fixtures
     "S106",
     "ARG001",  # test doubles match real signatures
+    "ARG002",
     "ARG005",
     "EM101",   # inline exception messages are fine in tests
     "TRY003",
