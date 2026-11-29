@@ -76,6 +76,10 @@ ignore = [
     "TRY301",
 ]
 
+[tool.ruff.lint.pylint]
+# No magic values in comparisons: numbers, strings and bytes all need a named constant.
+allow-magic-value-types = []
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 

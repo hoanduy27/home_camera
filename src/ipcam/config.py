@@ -40,6 +40,9 @@ _ENV_REF = re.compile(r"\$\$\{|\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 _NAME = r"^[a-z0-9][a-z0-9_-]*$"
 _CAMERA_ID = r"^[a-z0-9][a-z0-9-]*$"
 """Camera ids double as gateway path names: no underscores (see deploy docs)."""
+_ESCAPED_REF = "$${"
+"""Written in config to mean a literal ``${``."""
+_LITERAL_REF = "${"
 
 
 class ConfigError(ValueError):
@@ -50,8 +53,8 @@ def expand_env(value: str, env: Mapping[str, str], secrets: set[str]) -> str:
     """Expand ``${...}`` references in *value*, adding used values to *secrets*."""
 
     def replace(match: re.Match[str]) -> str:
-        if match.group(0) == "$${":
-            return "${"
+        if match.group(0) == _ESCAPED_REF:
+            return _LITERAL_REF
         name, default = match.group(1), match.group(2)
         found = env.get(name, "")
         if found:
