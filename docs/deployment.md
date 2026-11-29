@@ -1,0 +1,127 @@
+# Deployment
+
+!!! info "Status"
+    The container stack (gateway, Home Assistant, optional Frigate) and the
+    ipcam image work today. ipcam itself runs on demand (`test-notify`,
+    `check-config`) until the long-running `ipcam run` service lands in M2.
+
+Everything runs with Docker Compose on one always-on Linux machine in the
+home. See [Architecture](architecture/index.md) for how the pieces fit and
+[Example setup](architecture/example-setup.md) for one concrete machine.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `docker-compose.yml` | The stack: `mediamtx`, `homeassistant`, `ipcam` (profile `cli`), `frigate` (profile `nvr`) |
+| `Dockerfile` | ipcam image: multi-stage uv build, non-root, no dev dependencies |
+| `deploy/mediamtx/mediamtx.yml` | Gateway config — **no credentials**; they are injected as `MTX_*` env vars |
+| `deploy/frigate/config.yml` | Optional NVR config reading from the gateway |
+| `.env` (from `.env.example`) | All secrets and per-camera settings; git-ignored |
+| `config.yaml` (from `config.example.yaml`) | ipcam config; git-ignored |
+| `data/` | Persistent state (Home Assistant, Frigate recordings); git-ignored |
+
+## First start
+
+```sh
+cp .env.example .env               # fill in every value; passwords must not be empty
+cp config.example.yaml config.yaml
+uv run task docker:config          # validate compose + .env
+docker compose up -d               # mediamtx + homeassistant
+docker compose logs -f mediamtx    # expect "[path <camera>] stream is available and online"
+uv run task gateway:test           # end-to-end check (see below)
+```
+
+Then open Home Assistant on port 8123 to create the owner account, and send
+a test alert:
+
+```sh
+uv run task docker:test-notify     # = docker compose run --rm ipcam test-notify
+```
+
+Optional NVR (recording + person detection):
+
+```sh
+docker compose --profile nvr up -d
+```
+
+On hosts with an Intel iGPU, uncomment the `/dev/dri` device in
+`docker-compose.yml` and switch Frigate's detector to OpenVINO.
+
+## Testing the gateway
+
+```sh
+uv run task gateway:test                         # everything
+uv run task gateway:test -- --cameras livingroom # one camera
+uv run task gateway:test -- --no-cameras         # permissions/ingest only
+```
+
+`scripts/test-gateway.sh` checks, printing PASS/FAIL and never credentials:
+
+- the control API refuses anonymous requests and answers the read login;
+- each pulled camera is delivering video, can be watched with the read
+  login, and refuses no-login and publish-login viewers;
+- publishers cannot take over a pulled camera's path, and the read login
+  cannot publish;
+- RTSP and SRT pushes of a test pattern work end to end, and their temporary
+  paths disappear afterwards.
+
+Exit code 0 = all passed, 1 = a check failed, 2 = setup problem (gateway not
+running, wrong credentials, missing ffmpeg). Exported variables override
+`.env`. Run it after any gateway/camera change and with the monthly
+`test-notify` check. CI runs it with `--no-cameras` against a throwaway
+gateway.
+
+To look at a camera yourself: `vlc --rtsp-tcp rtsp://localhost:8554/<camera>`
+and log in with the read credentials.
+
+## Camera stream settings
+
+Analysis samples only a few frames per second, so a modest stream is
+better than a sharp one. A bitrate a camera or Wi-Fi link cannot sustain
+causes packet loss and a **viewer delay that grows over time**. Start from:
+
+- **720p (or 960×720), 10–15 fps, roughly 1.5–3 Mbit/s**, H.264;
+- audio off unless you need it (privacy, and WebRTC audio/video sync adds delay);
+- local recording on the camera off (the server records, if wanted).
+
+Check the result in the gateway: `docker compose logs mediamtx` should show
+no recurring `RTP packets lost` warnings for the camera, and
+`uv run task gateway:test` should pass. See
+[Example setup](architecture/example-setup.md#measured-behaviour-2026-11-29)
+for measured numbers from a phone camera.
+
+## Adding a camera
+
+1. Add `CAM_<ID>_HOST`, `_PORT`, `_STREAM_PATH`, `_USERNAME`, `_PASSWORD`
+   to `.env`. Percent-encode special characters in the credentials.
+2. Add a path for it in `deploy/mediamtx/mediamtx.yml` (`<id>: {source: publisher}`)
+   and a `MTX_PATHS_<ID>_SOURCE` line in `docker-compose.yml`. Camera ids
+   use lowercase letters and digits only (no underscores) so the env-var
+   form stays unambiguous.
+3. Cameras that **push** instead (off the LAN) need no path entry: they
+   publish to `srt://<host>:8890?streamid=publish:<id>:<user>:<pass>` or via
+   WHIP, using the `GATEWAY_PUBLISH_*` credentials.
+
+## Ports
+
+| Port | Service | Exposure |
+|---|---|---|
+| 8554/tcp | MediaMTX RTSP | LAN / tailnet (authenticated) |
+| 8889/tcp, 8189/udp | MediaMTX WebRTC / WHIP | LAN / tailnet (authenticated) |
+| 8890/udp | MediaMTX SRT | LAN / tailnet (authenticated) |
+| 9997/tcp | MediaMTX control API | host-local only |
+| 8123/tcp | Home Assistant | LAN / tailnet |
+| 8971/tcp | Frigate UI (profile `nvr`) | LAN / tailnet |
+
+Never forward these ports on the router; remote access goes through
+[Tailscale](architecture/remote-access.md).
+
+## Updating
+
+```sh
+git pull
+docker compose pull
+docker compose build ipcam
+docker compose up -d
+```

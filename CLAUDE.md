@@ -26,6 +26,7 @@ uv run task test             # pytest + coverage (gate: 90 % branch)
 uv run task secrets          # betterleaks credential-leak scan of committable files
 uv run task docs:build       # zensical build — must succeed
 uv run task check            # secrets + lint + test + docs: run before declaring done
+uv run task gateway:test     # with the stack running: gateway/camera end-to-end check
 ```
 Add dependencies with `uv add` / `uv add --group dev`; never edit `uv.lock` by
 hand or use pip.
@@ -37,7 +38,13 @@ hand or use pip.
   `sources/`, `pose/`, `plugins/`, `notifiers/`.
 - `tests/` — pytest, mirrors the package structure.
 - `docs/` — Zensical site (`zensical.toml`): `architecture/`, `progress/`,
-  `caveats.md`, `development.md`.
+  `caveats.md`, `deployment.md`, `development.md`; custom JS/CSS in
+  `docs/assets/` (registered via `extra_javascript`/`extra_css`). Any docs
+  JS gets browser tests in `tests/e2e/` (marker `e2e`, `uv run task docs:e2e`).
+- `Dockerfile`, `docker-compose.yml`, `deploy/` — container stack. Committed
+  configs hold **no credentials**: secrets reach containers as env vars from
+  `.env` (MediaMTX via `MTX_*`, Frigate via `FRIGATE_*`). Validate with
+  `uv run task docker:config`.
 
 ## Code conventions
 

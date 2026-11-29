@@ -64,7 +64,7 @@ class MediaGateway(Protocol):
 
 | Backend | `stream_url` | `is_ready` |
 |---|---|---|
-| `mediamtx` (default) | `rtsp://host:8554/<id>` | Control API `GET /v3/paths/get/<id>` → `ready` |
+| `mediamtx` (default) | `rtsp://host:8554/<id>` | Control API `GET /v3/paths/get/<id>` → `available` (`online` is true even when the camera is unreachable; `ready` is deprecated) |
 | `go2rtc` (future) | `rtsp://host:8554/<id>` | `GET /api/streams` |
 | `static` | URL taken verbatim from config | always `True` (tests, direct cameras) |
 

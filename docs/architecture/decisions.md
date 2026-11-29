@@ -28,9 +28,10 @@ substance — supersede it with a new one.
 
 ## D-003 — All services as Docker containers { #d-003 }
 
-- **Status:** proposed (2026-11-29)
-- **Decision:** Frigate, Home Assistant and ipcam in one docker-compose stack;
-  no HA OS VM.
+- **Status:** accepted (2026-11-29)
+- **Decision:** MediaMTX, Home Assistant, ipcam and (optionally) Frigate in
+  one docker-compose stack; no HA OS VM. Secrets reach containers only as
+  environment variables from `.env`; committed configs hold none.
 - **Consequences:** lower RAM; HA add-ons unavailable (use standalone
   containers instead).
 

@@ -61,6 +61,29 @@ tasks:
     desc: Credential-leak scan of the whole git history (betterleaks)
     cmds: [scripts/scan-secrets.sh --history]
 
+  docker:build:
+    desc: Build the ipcam container image
+    cmds: [docker build -t ipcam:local .]
+
+  docker:config:
+    desc: Validate docker-compose.yml against .env
+    cmds: [docker compose --profile nvr --profile cli config -q]
+
+  docker:up:
+    desc: Start the stack (gateway + Home Assistant; add --profile nvr for Frigate)
+    cmds:
+      - "docker compose up -d {{.CLI_ARGS}}"
+
+  gateway:test:
+    desc: End-to-end gateway test (cameras, read/publish permissions, RTSP + SRT ingest); args after --
+    cmds:
+      - "scripts/test-gateway.sh {{.CLI_ARGS}}"
+
+  docker:test-notify:
+    desc: Send a test alert from the ipcam container
+    cmds:
+      - "docker compose run --rm ipcam test-notify {{.CLI_ARGS}}"
+
   check:
     desc: Everything CI runs
     cmds:
@@ -76,3 +99,8 @@ tasks:
   docs:build:
     desc: Build the docs site into ./site
     cmds: [uv run zensical build --clean]
+
+  docs:e2e:
+    desc: Browser tests of the docs site (needs `uv run playwright install chromium`, or E2E_BROWSER_CHANNEL=chrome)
+    cmds:
+      - "uv run pytest -m e2e {{.CLI_ARGS}}"

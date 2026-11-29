@@ -1,0 +1,143 @@
+/* Mermaid viewer: pan / zoom / fullscreen (see javascripts/mermaid-viewer.js). */
+
+.md-typeset .mv {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 1em 0;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+  background: var(--md-default-bg-color);
+}
+
+.mv-stage {
+  position: relative; /* offsetParent for the diagram host */
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y; /* one-finger vertical swipe still scrolls the page */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mv-stage:focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: -2px;
+}
+
+.mv-stage.mv-dragging {
+  cursor: grabbing;
+}
+
+.md-typeset .mv-stage > .mermaid {
+  margin: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* ------------------------------------------------------------- toolbar */
+.mv-toolbar {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  z-index: 2;
+  display: flex;
+  gap: 0.2rem;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+
+.mv:hover .mv-toolbar,
+.mv:focus-within .mv-toolbar,
+.mv.mv-transformed .mv-toolbar,
+.mv:fullscreen .mv-toolbar,
+.mv.mv-fullscreen .mv-toolbar {
+  opacity: 1;
+}
+
+/* Touch devices: no hover, so show the toolbar in a slim bar above the
+   diagram instead of covering it. */
+@media (hover: none) {
+  .mv-toolbar {
+    position: static;
+    justify-content: flex-end;
+    padding: 0.2rem;
+    border-bottom: 1px solid var(--md-default-fg-color--lightest);
+    opacity: 1;
+  }
+}
+
+.mv-btn {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color--light);
+  cursor: pointer;
+}
+
+.mv-btn:hover,
+.mv-btn:focus-visible {
+  color: var(--md-accent-fg-color);
+  border-color: var(--md-accent-fg-color);
+}
+
+.mv-btn svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------------- fullscreen */
+.mv:fullscreen,
+.md-typeset .mv.mv-fullscreen {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--md-default-bg-color);
+}
+
+.md-typeset .mv.mv-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.mv:fullscreen .mv-stage,
+.mv.mv-fullscreen .mv-stage {
+  flex: 1;
+  touch-action: none; /* all gestures go to the diagram */
+}
+
+.mv:fullscreen .mv-toolbar,
+.mv.mv-fullscreen .mv-toolbar {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  top: max(0.6rem, env(safe-area-inset-top));
+  right: max(0.6rem, env(safe-area-inset-right));
+}
+
+.mv-noscroll,
+.mv-noscroll body {
+  overflow: hidden;
+}
+
+@media print {
+  .mv-toolbar {
+    display: none;
+  }
+
+  .md-typeset .mv-stage > .mermaid {
+    transform: none !important;
+  }
+}

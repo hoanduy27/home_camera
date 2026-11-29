@@ -5,6 +5,34 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **M1 done.** `ipcam test-notify`, run from the ipcam container on the
+  compose network, delivered a critical test alert with snapshot to a real
+  phone via ntfy. Home Assistant webhook delivery is pending its automation
+  (M5).
+- **Camera tuning findings.** At app defaults (1080p30, ~20 Mbit/s) the phone
+  camera dropped ~250 RTP packets/s on its 2.4 GHz link, and WebRTC viewer
+  lag grew over time. At 960×720 / 15 fps / ~2.5 Mbps setting: 1.55 Mbit/s,
+  zero loss, no lag drift, phone 16 °C cooler. Documented on *Example
+  setup*; generic guidance added to *Deployment*.
+- **Docs: Mermaid viewer.** Every diagram gets zoom in/out, reset and
+  fullscreen controls, drag-to-pan, Ctrl/⌘ + wheel and pinch zoom,
+  keyboard shortcuts, fit-and-centre in fullscreen, and a CSS fallback where
+  the Fullscreen API is missing (iPhone). Works with instant navigation.
+  Covered by Playwright browser tests run in CI (`task docs:e2e`).
+- **Gateway end-to-end test.** `scripts/test-gateway.sh` / `task gateway:test`:
+  camera delivery, read/publish permission matrix, RTSP + SRT test-pattern
+  ingest, cleanup; PASS/FAIL output with credentials redacted; exit codes
+  0/1/2. Verified against the real phone (11/11) and run in CI with
+  `--no-cameras`. Confirmed the phone's IP Webcam stream: port 8080,
+  H.264 1080p30 + G.711, Digest auth; ~20 Mbit/s at default settings.
+- **Docker.** Multi-stage, non-root `Dockerfile` (144 MB); `docker-compose.yml`
+  with MediaMTX, Home Assistant, ipcam (on demand until M2) and Frigate
+  (profile `nvr`); credential-free `deploy/` configs with secrets injected
+  from `.env`; *Deployment* guide; `docker:*` tasks; CI job building and
+  smoke-testing the image. D-003 accepted. Verified MediaMTX auth and
+  env-injected camera sources locally; readiness uses the API's `available`
+  field.
+- **CI on every PR**, not only PRs to `main`, so stacked PRs are checked too.
 - **Registry auto-discovery.** Registries import every module of their
   package on first use, so built-ins are found purely through their
   `@register` decorators (the hardcoded module list is gone); registries
