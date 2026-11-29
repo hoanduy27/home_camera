@@ -12,6 +12,7 @@ what changed, why, and which milestone it advances.
   smoke-testing the image. D-003 accepted. Verified MediaMTX auth and
   env-injected camera sources locally; readiness uses the API's `available`
   field.
+- **CI on every PR**, not only PRs to `main`, so stacked PRs are checked too.
 - **Registry auto-discovery.** Registries import every module of their
   package on first use, so built-ins are found purely through their
   `@register` decorators (the hardcoded module list is gone); registries

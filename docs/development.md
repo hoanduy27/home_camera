@@ -42,8 +42,8 @@ credentials on every commit. GitHub requires CI to pass before merging.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request to `main` (and on
-pushes to `main` after merge):
+`.github/workflows/ci.yml` runs on every pull request (including PRs stacked on
+other feature branches) and on pushes to `main` after merge:
 
 | Job | What it checks |
 |---|---|
