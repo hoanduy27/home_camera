@@ -108,20 +108,13 @@ def test_same(a, b, equal):
 _names = itertools.count()
 
 
-def register(registry, cls) -> str:
-    name = f"kit-broken-{next(_names)}"
-    registry.register(name)(cls)
-    return name
-
-
 def run(contract_cls, component, registry, check: str, **attrs) -> None:
-    name = register(registry, component)
-    contract = type("Probe", (contract_cls,), {"component": component, "name": name, **attrs})()
-    contract.tmp_path = None
-    try:
+    name = f"kit-broken-{next(_names)}"
+    with testing.registered(registry, name, component):
+        contract = type("Probe", (contract_cls,), {"component": component, "name": name, **attrs})()
+        contract.tmp_path = None
         getattr(contract, check)()
-    finally:
-        registry._factories.pop(name)  # keep listings (`ipcam plugins`) clean
+    assert name not in registry.names()
 
 
 KIT_KEY = Key("test.kit.value", int)

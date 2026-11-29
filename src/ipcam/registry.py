@@ -79,6 +79,17 @@ class Registry[T]:
 
         return decorator
 
+    def unregister(self, name: str) -> None:
+        """Remove *name* (registered or from an entry point); for tests and reloads.
+
+        Raises:
+            RegistryError: If *name* is not available.
+        """
+        self._discover()
+        if self._factories.pop(name, None) is None and self._entry_points.pop(name, None) is None:
+            msg = f"unknown {self.kind} {name!r}"
+            raise RegistryError(msg)
+
     @classmethod
     def all(cls) -> dict[str, "Registry[Any]"]:
         """Every live registry by kind, sorted. Used for listings (``ipcam plugins``)."""

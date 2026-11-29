@@ -1,12 +1,22 @@
 """Test doubles for components: frames, clocks, notifiers and sources."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any
 
 import numpy as np
 
-from ipcam.sdk import Annotations, Event, Frame, FrameSource, Key, Notifier, SourceError
+from ipcam.sdk import (
+    Annotations,
+    Event,
+    Frame,
+    FrameSource,
+    Key,
+    Notifier,
+    Registry,
+    SourceError,
+)
 from ipcam.sdk.annotations import MOTION, Motion
 
 FRAME_SHAPE = (120, 160, 3)
@@ -117,3 +127,21 @@ class ScriptedSource(FrameSource):
     def close(self) -> None:
         """Remember that the source was closed."""
         self.closed = True
+
+
+@contextmanager
+def registered[F: Callable[..., Any]](
+    registry: Registry[Any], name: str, factory: F
+) -> Iterator[F]:
+    """Register *factory* as *name* for the duration of a ``with`` block (test-only components).
+
+    ::
+
+        with registered(plugins, "probe", ProbePlugin):
+            ...
+    """
+    registry.register(name)(factory)
+    try:
+        yield factory
+    finally:
+        registry.unregister(name)

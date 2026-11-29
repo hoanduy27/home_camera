@@ -155,3 +155,14 @@ def test_loaded_entry_point_is_cached(monkeypatch):
     fake_entry_points(monkeypatch, ep)
     reg: Registry[object] = Registry("widget", group="g")
     assert reg.get("ordered") is reg.get("ordered")
+
+
+def test_unregister_removes_factories_and_entry_points(monkeypatch):
+    fake_entry_points(monkeypatch, EntryPoint("ext", "tests.nothing:Thing", "test.widgets"))
+    reg: Registry[Widget] = Registry("widget", group="test.widgets")
+    reg.register("basic")(Widget)
+    reg.unregister("basic")
+    reg.unregister("ext")
+    assert reg.names() == []
+    with pytest.raises(RegistryError, match="unknown widget 'basic'"):
+        reg.unregister("basic")
