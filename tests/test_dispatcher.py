@@ -171,3 +171,14 @@ def test_only_rejects_unknown_routes(clock):
     d = make_dispatcher(clock, Route("a", RecordingNotifier()))
     with pytest.raises(ValueError, match="unknown notifier"):
         d.dispatch(make_event(), only=["a", "zzz"])
+
+
+def test_cooldown_is_per_subject(clock):
+    n = RecordingNotifier()
+    d = make_dispatcher(clock, Route("n", n))
+    alice = make_event(subject="track:1")
+    bob = make_event(subject="track:2")
+    assert d.dispatch(alice).delivered == ("n",)
+    assert d.dispatch(bob).delivered == ("n",)  # another person: not suppressed
+    assert d.dispatch(make_event(subject="track:1")).suppressed  # same person again
+    assert len(n.sent) == 2

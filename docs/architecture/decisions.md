@@ -223,3 +223,20 @@ substance — supersede it with a new one.
 - **Consequences:** any pose model that outputs COCO-17 keypoints can
   provide `PEOPLE` without plugin changes. `ipcam.testing.make_person()`
   builds standing or lying skeletons for tests.
+
+## D-018 — Optional event `subject`; cooldowns per subject { #d-018 }
+
+- **Status:** accepted (2026-11-30)
+- **Context:** cooldowns were keyed by `(camera, plugin, type)`. With
+  several people in view, a second person's `fall.confirmed` within the
+  30 s critical cooldown of the first was suppressed. Critical alerts are
+  where suppression hurts most.
+- **Decision:** `Event` gains an optional `subject` (e.g. `"track:7"`). The
+  cooldown key becomes `(camera, plugin, type, subject)`. `ipcam.event/v1`
+  gains the optional field `subject`, present only when set, so existing
+  payloads are unchanged and v1 stays compatible. `Plugin.event()` takes
+  `subject=`. `fall_detection` sets `track:<id>`; other plugins leave it
+  unset and behave as before.
+- **Consequences:** each person gets their own cooldown. A tracker that
+  splits one person into several tracks could send repeat alerts; that is
+  the safer error for falls.

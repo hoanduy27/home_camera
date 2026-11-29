@@ -84,6 +84,9 @@ class EventOut(BaseModel):
     message: str
     data: dict[str, Any]
     has_snapshot: bool
+    subject: str | None = Field(
+        default=None, description="e.g. `track:7`; part of the cooldown key"
+    )
     delivered: list[str]
     failed: dict[str, str]
     suppressed: bool

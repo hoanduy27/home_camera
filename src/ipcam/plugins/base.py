@@ -58,8 +58,12 @@ class Plugin(ABC):
         message: str = "",
         data: Mapping[str, Any] | None = None,
         snapshot: bool = True,
+        subject: str | None = None,
     ) -> Event:
-        """Build an event for this plugin's camera, attaching *frame* as JPEG."""
+        """Build an event for this plugin's camera, attaching *frame* as JPEG.
+
+        *subject* (e.g. ``"track:7"``) gives each person their own cooldown.
+        """
         return Event(
             camera=self.context.camera,
             plugin=self.context.name,
@@ -70,6 +74,7 @@ class Plugin(ABC):
             data=dict(data or {}),
             snapshot=frame.jpeg() if snapshot else None,
             time=frame.time,
+            subject=subject,
         )
 
 

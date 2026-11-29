@@ -17,7 +17,8 @@ class FallDetection(Plugin):
     """Thin wrapper around the pure :class:`~ipcam.plugins._fall.FallAnalyzer`.
 
     Emits ``fall.suspected`` (warning), ``fall.confirmed`` (critical) and
-    ``fall.recovered`` (info), each with the ``track_id`` and a snapshot.
+    ``fall.recovered`` (info), each with the ``track_id`` and a snapshot. The
+    event ``subject`` is ``track:<id>``, so cooldowns are per person.
     Video fall detection is a supplement, not a medical device.
     """
 
@@ -70,6 +71,7 @@ class FallDetection(Plugin):
                     f"{title}: {self.context.camera_name}",
                     message=message,
                     data={"track_id": change.track_id, "down_s": round(change.down_s, 1)},
+                    subject=f"track:{change.track_id}",
                 )
             )
         return events

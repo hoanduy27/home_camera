@@ -12,12 +12,13 @@ import numpy as np
 import pytest
 
 from ipcam import testing
+from ipcam.dispatcher import Dispatcher, Route
 from ipcam.events import Severity
 from ipcam.plugins import PluginContext
 from ipcam.plugins._fall import FallAnalyzer, FallEvent, FallKind, Phase
 from ipcam.plugins.fall_detection import FallDetection
 from ipcam.sdk.annotations import TRACKS, Keypoint, Person, Track
-from ipcam.testing import make_person
+from ipcam.testing import RecordingNotifier, make_person
 
 FPS_STEP = 0.5  # analysis_fps 2
 
@@ -271,6 +272,7 @@ def test_plugin_emits_fall_events_with_severity_and_track():
     assert confirmed.title == "Fall: still down: Hall"
     assert confirmed.message == "Down for 10 s (person 7), at 15:00."  # T0 08:00 UTC + 15 s
     assert confirmed.data == {"track_id": 7, "down_s": 10.0}
+    assert {e.subject for e in events} == {"track:7"}
     assert recovered.data["down_s"] == 18.0
     assert all(e.snapshot for e in events)
     assert confirmed.time - suspected.time == timedelta(seconds=10)
@@ -292,3 +294,22 @@ def test_frames_without_visible_hips_are_harmless():
     invisible = make_person(STANDING, keypoint_score=0.0)
     script = Script((5, stand), (60, lambda _t: invisible), end=15)
     assert run(FallAnalyzer(), script) == []
+
+
+def test_two_people_falling_within_the_cooldown_both_alert(clock):
+    context = PluginContext("hall", "Hall", "fall_detection", tz=ZoneInfo("UTC"))
+    plugin = FallDetection(context, confirm_s=10)
+    phone = RecordingNotifier()
+    dispatcher = Dispatcher([Route("phone", phone)], monotonic=clock, sleep=clock.sleep)
+    alice, bob = (100.0, 100.0, 180.0, 400.0), (400.0, 100.0, 480.0, 400.0)
+    t = 0.0
+    while t <= 30:
+        people = {1: standing(alice) if t < 5 else lying((20.0, 340.0, 320.0, 400.0)),
+                  2: standing(bob) if t < 8 else lying((380.0, 340.0, 620.0, 400.0))}  # fmt: skip
+        tracks = tuple(track(i, p, t) for i, p in people.items())
+        for event in plugin.process(testing.make_frame(t, annotations={TRACKS: tracks})):
+            dispatcher.dispatch(event)
+        clock.now += FPS_STEP
+        t += FPS_STEP
+    confirmed = [e.subject for e in phone.sent if e.type == "fall.confirmed"]
+    assert confirmed == ["track:1", "track:2"]  # 3 s apart, inside the 30 s cooldown
