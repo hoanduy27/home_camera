@@ -102,7 +102,9 @@ def test_cameras(client, rt, monkeypatch):
     assert cam["gateway_ready"] is True
     assert cam["frames_analyzed"] == 1
     assert cam["plugins"] == ["inactivity"]
-    assert cam["detectors"] == ["motion"]
+    assert list(cam["detectors"]) == ["motion"]
+    assert cam["detectors"]["motion"]["last_moving"] is None
+    assert "last_motion_time" not in cam
     assert cam["last_error"] is None
 
 

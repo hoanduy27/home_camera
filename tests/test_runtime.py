@@ -63,7 +63,7 @@ def test_builds_workers_plugins_and_context():
     living = rt.workers["livingroom"]
     assert living.status.name == "Living room"
     assert living.status.plugins == ["first_activity", "quick-check"]
-    assert living.status.detectors == ["motion"]
+    assert list(living.status.detectors) == ["motion"]
     (motion,) = living._detectors.detectors
     assert motion.threshold == 30
     assert (motion.context.camera, motion.context.camera_name) == ("livingroom", "Living room")

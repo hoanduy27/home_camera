@@ -4,16 +4,16 @@ import logging
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from ipcam.annotations import MOTION
 from ipcam.detectors import Detector
 from ipcam.dispatcher import DispatchResult
 from ipcam.events import Event
 from ipcam.frames import Annotations, Frame, Key
+from ipcam.logs import MIN_SECRET_LENGTH, redact
 from ipcam.plugins import Plugin
 from ipcam.sources import FrameSource, SourceError
 
@@ -104,6 +104,19 @@ class DetectorStage:
         for det in self.detectors:
             det.reset()
 
+    def status(self) -> dict[str, dict[str, object]]:
+        """Every detector's :meth:`~Detector.status` by instance name.
+
+        A ``status()`` that raises shows as ``{"error": "<type>"}``.
+        """
+        out: dict[str, dict[str, object]] = {}
+        for det in self.detectors:
+            try:
+                out[det.context.name] = dict(det.status())
+            except Exception as exc:  # noqa: BLE001 - a status bug must not stop analysis
+                out[det.context.name] = {"error": type(exc).__name__}
+        return out
+
 
 def _check_result(det: Detector, values: Annotations) -> None:
     """Raise if *values* doesn't hold exactly ``det.provides`` with the right types."""
@@ -144,12 +157,12 @@ class CameraStatus:
     camera: str
     name: str
     plugins: list[str]
-    detectors: list[str] = field(default_factory=list)
+    detectors: dict[str, dict[str, object]] = field(default_factory=dict)
+    """Each detector's latest ``status()``, by instance name, in run order."""
     connected: bool = False
     frames_analyzed: int = 0
     last_frame_time: datetime | None = None
     last_frame_monotonic: float | None = None
-    last_motion_time: datetime | None = None
     last_error: str | None = None
     reconnects: int = 0
     failing_since_monotonic: float | None = None
@@ -233,8 +246,13 @@ class CameraWorker:
         backoff_initial_s: float = 1.0,
         backoff_max_s: float = 60.0,
         monotonic: Callable[[], float] = time.monotonic,
+        secrets: Collection[str] = (),
     ) -> None:
-        """Wire a worker; nothing runs until :meth:`start`."""
+        """Wire a worker; nothing runs until :meth:`start`.
+
+        *secrets* (config values from the environment) are masked in
+        ``last_error``, which reaches the API and the heartbeat service.
+        """
         if analysis_fps <= 0:
             msg = "analysis_fps must be > 0"
             raise ValueError(msg)
@@ -243,6 +261,7 @@ class CameraWorker:
         self._plugins = list(plugins)
         self._detectors = detectors
         self._monotonic = monotonic
+        self._secrets = [s for s in secrets if len(s) >= MIN_SECRET_LENGTH]
         self._analysis_error: str | None = None
         self._dispatch = dispatch
         self._on_event = on_event
@@ -308,6 +327,7 @@ class CameraWorker:
         self.status.connected = False
 
     def _disconnected(self, error: str) -> None:
+        error = redact(error, self._secrets)
         if self.status.connected or self.status.last_error != error:
             logger.warning("camera %s: %s", self.status.camera, error)
         self.status.connected = False
@@ -329,9 +349,7 @@ class CameraWorker:
         status.frames_analyzed += 1
         status.last_frame_time = frame.time
         status.last_frame_monotonic = self._monotonic()
-        motion = frame.get(MOTION)
-        if motion is not None and motion.moving:
-            status.last_motion_time = frame.time
+        status.detectors = self._detectors.status()
 
         for plugin in self._plugins:
             if not all(k in frame for k in plugin.requires):
@@ -353,7 +371,7 @@ class CameraWorker:
         A clean frame clears both (``last_error`` only if it is still ours).
         """
         if errors:
-            self._analysis_error = self.status.last_error = "; ".join(errors)
+            self._analysis_error = self.status.last_error = redact("; ".join(errors), self._secrets)
             if self.status.failing_since_monotonic is None:
                 self.status.failing_since_monotonic = now
             return

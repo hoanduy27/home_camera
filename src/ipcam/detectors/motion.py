@@ -1,6 +1,7 @@
 """``motion``: frame-difference motion against a slowly adapting background."""
 
 import math
+from collections.abc import Mapping
 
 import cv2
 import numpy as np
@@ -73,6 +74,8 @@ class MotionDetector(Detector):
         self.blur = blur if blur % 2 == 1 else blur + 1
         self.learning_rate = learning_rate
         self._background: np.ndarray | None = None
+        self._last: Motion | None = None
+        self._last_moving: str | None = None
 
     def _prepare(self, image: np.ndarray) -> np.ndarray:
         height = max(1, round(image.shape[0] * self.width / image.shape[1]))
@@ -96,7 +99,19 @@ class MotionDetector(Detector):
 
     def detect(self, frame: Frame) -> Annotations:
         """See :meth:`Detector.detect`."""
-        return {MOTION: self.measure(frame.image)}
+        motion = self.measure(frame.image)
+        self._last = motion
+        if motion.moving:
+            self._last_moving = frame.time.isoformat()
+        return {MOTION: motion}
+
+    def status(self) -> Mapping[str, object]:
+        """Latest ratio and whether it moved, plus when it last saw motion (ISO time)."""
+        return {
+            "ratio": None if self._last is None else self._last.ratio,
+            "moving": None if self._last is None else self._last.moving,
+            "last_moving": self._last_moving,
+        }
 
     def reset(self) -> None:
         """Forget the background (e.g. after a reconnect)."""

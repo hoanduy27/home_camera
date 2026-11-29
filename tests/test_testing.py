@@ -424,3 +424,19 @@ class WeirdReadyGateway(SharedUrlGateway):
 def test_gateway_contract_catches(component, check):
     with pytest.raises(AssertionError):
         run(testing.GatewayContract, component, gateways, check)
+
+
+class NotJsonStatusDetector(GoodDetector):
+    def status(self):
+        return {"when": object()}
+
+
+class NotMappingStatusDetector(GoodDetector):
+    def status(self):
+        return ["x"]
+
+
+@pytest.mark.parametrize("component", [NotJsonStatusDetector, NotMappingStatusDetector])
+def test_detector_contract_checks_status(component):
+    with pytest.raises(AssertionError, match="status"):
+        run(testing.DetectorContract, component, detectors, "test_status_is_json")

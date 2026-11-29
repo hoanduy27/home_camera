@@ -100,7 +100,7 @@ class Runtime:
             camera=cam_id,
             name=name,
             plugins=[p.context.name for p in built],
-            detectors=[d.context.name for d in stage.detectors],
+            detectors={d.context.name: {} for d in stage.detectors},
         )
         return CameraWorker(
             status,
@@ -110,6 +110,7 @@ class Runtime:
             dispatch=self.dispatcher.dispatch,
             on_event=self.events.add,
             analysis_fps=cam.analysis_fps,
+            secrets=self.config.secrets,
         )
 
     def _build_detectors(self, cam_id: str, cam: CameraConfig, name: str) -> DetectorStage:

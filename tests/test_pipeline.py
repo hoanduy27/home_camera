@@ -157,7 +157,8 @@ def test_analyze_attaches_motion_and_updates_status():
     assert [f[MOTION].moving for f in plugin.frames] == [False, True]
     assert plugin.frames[1][MOTION].ratio > 0.05
     assert w.latest_frame() is plugin.frames[1]
-    assert w.status.last_motion_time == plugin.frames[1].time
+    assert w.status.detectors["motion"]["last_moving"] == plugin.frames[1].time.isoformat()
+    assert w.status.detectors["motion"]["moving"] is True
     assert w.status.last_frame_time == plugin.frames[1].time
     assert w.status.last_frame_monotonic is not None
 

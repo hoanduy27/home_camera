@@ -10,10 +10,15 @@ starts with ``Test``, point it at your class, and pytest runs the checks::
 Override ``options()`` for constructor options, and ``frames()`` (plugins,
 detectors) or ``events()`` (notifiers) to feed realistic inputs. These
 classes need pytest (the ``ipcam[testing]`` extra).
+
+One rule no test can prove: exception messages must never contain secrets
+(URLs with credentials, tokens). They reach ``/cameras`` and the heartbeat
+service; known secrets are redacted there as a safety net only.
 """
 
 import dataclasses
 import inspect
+import json
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
@@ -274,6 +279,19 @@ class DetectorContract(_Contract):
             before = frame.image.copy()
             detector.detect(frame)
             _expect(np.array_equal(before, frame.image), "detect() modified frame.image")
+
+    def test_status_is_json(self) -> None:
+        """``status()`` is a JSON-serialisable mapping, before and after frames."""
+        detector = self.create()
+        for _ in range(2):
+            status = detector.status()
+            _expect(isinstance(status, Mapping), "status() must return a mapping")
+            try:
+                json.dumps(dict(status))
+            except TypeError as exc:
+                msg = f"status() is not JSON-serialisable: {exc}"
+                raise AssertionError(msg) from None
+            self._outputs(detector)
 
     def test_reset_forgets_history(self) -> None:
         """After ``reset()`` a detector behaves like a new one."""

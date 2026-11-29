@@ -181,7 +181,6 @@ def test_worker_skips_plugins_and_reports_last_error_while_a_detector_fails():
     assert worker.analyze(make_frame(0, moving=None))
     assert worker.status.last_error == "detector a: ValueError: bad input"
     assert plugin.seen == []
-    assert worker.status.last_motion_time is None  # no MOTION annotation at all
     worker.analyze(make_frame(1, moving=None))
     assert worker.status.last_error is None
     assert plugin.seen == [1]
@@ -276,3 +275,47 @@ def test_detector_and_plugin_errors_are_combined():
 def test_failing_for_never_negative():
     status = CameraStatus(camera="c", name="C", plugins=[], failing_since_monotonic=10.0)
     assert status.failing_for(5.0) == 0.0
+
+
+# ---------------------------------------------------------------- status and redaction
+
+
+class Reporting(Fake):
+    def status(self):
+        return {"calls": self.calls}
+
+
+class BrokenStatus(Fake):
+    def status(self):
+        raise RuntimeError("status bug")
+
+
+def test_stage_collects_detector_status_and_contains_status_bugs():
+    ok = type("R", (Reporting,), {"provides": (A,)})("ok")
+    bad = type("S", (BrokenStatus,), {"provides": (B,)})("bad")
+    plain = fake("plain", provides=(C,))
+    stage = DetectorStage([ok, bad, plain])
+    stage.run(make_frame(moving=None))
+    assert stage.status() == {"ok": {"calls": 1}, "bad": {"error": "RuntimeError"}, "plain": {}}
+
+
+SECRET = "fake-secret-password-123"  # not a real credential
+
+
+def test_last_error_is_redacted():
+    clock = Clock()
+    leaky = fake("a", provides=(A,), fail=[RuntimeError(f"rtsp://user:{SECRET}@cam failed")])
+    worker = CameraWorker(
+        CameraStatus(camera="cam", name="Cam", plugins=[]),
+        open_source=lambda: None,  # type: ignore[arg-type, return-value]
+        plugins=[],
+        detectors=DetectorStage([leaky]),
+        dispatch=lambda e: None,  # type: ignore[arg-type, return-value]
+        monotonic=clock,
+        secrets=[SECRET, "short"],
+    )
+    worker.analyze(make_frame(0, moving=None))
+    assert SECRET not in worker.status.last_error
+    assert worker.status.last_error == "detector a: RuntimeError: rtsp://***@cam failed"
+    worker._disconnected(f"lost {SECRET}")
+    assert worker.status.last_error == "lost ***"
