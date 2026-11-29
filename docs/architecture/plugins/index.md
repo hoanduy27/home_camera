@@ -1,9 +1,9 @@
 # Plugins
 
 !!! info "Status"
-    **Built (M2):** motion detection, [`first_activity`](first-activity.md),
-    [`inactivity`](inactivity.md). **Planned (M3):**
-    [`fall_detection`](fall-detection.md).
+    **Built (M2):** [`first_activity`](first-activity.md),
+    [`inactivity`](inactivity.md). **M2.5:** `requires`, public SDK helpers,
+    contract tests. **Planned (M3):** [`fall_detection`](fall-detection.md).
 
 Plugins are where analysis happens. Each plugin instance watches the frames of
 one camera and emits events (`ipcam.event/v1`). Everything around them —
@@ -14,10 +14,11 @@ decoding, throttling, reconnecting, cooldowns, delivery — is done by the
 
 | Part | What it is |
 |---|---|
-| `Plugin.process(frame) -> list[Event]` | Called for every analysed frame (`analysis_fps`); returns zero or more events |
+| `Plugin.process(frame) -> list[Event]` | Called for every analysed frame (`analysis_fps`) after the detectors; returns zero or more events |
+| `requires` | Class-level tuple of annotation keys the plugin reads, checked at startup (M2.5) |
 | `PluginContext` | First constructor argument: camera id and name, instance name, household timezone |
 | Options | Explicit keyword arguments filled from the camera's `plugins:` config, so typos fail at startup |
-| Registration | `@plugins.register("name")` in a module of `ipcam.plugins`, or the `ipcam.plugins` entry point for third-party packages |
+| Registration | `@plugins.register("name")` in a module of `ipcam.plugins`, or the `ipcam.plugins` entry point for third-party packages ([Contributing](../../contributing/index.md)) |
 | Isolation | A plugin that raises is logged and skipped; the camera and its other plugins keep running |
 
 A camera can run one plugin several times under different instance names,
@@ -31,27 +32,17 @@ unit-tested with synthetic frames and injected clocks.
 | [`inactivity`](inactivity.md) | `inactivity.alert`, `inactivity.cleared` | warning, info |
 | [`fall_detection`](fall-detection.md) (M3) | `fall.suspected`, `fall.confirmed`, `fall.recovered` | low, critical, info |
 
-## Motion detection
+## Signals plugins use
 
-Not a plugin itself: the camera worker runs the detector **once per frame**
-and attaches the result (`frame.motion`, `frame.moving`) before any plugin
-sees the frame, so motion-based plugins share one computation.
+Plugins don't read pixels. They read [annotations](../detectors/index.md#annotations)
+from [detectors](../detectors/index.md): `MOTION` today, `PEOPLE` and
+`TRACKS` from M3. A plugin lists the keys it needs in `requires`, and the
+runtime refuses to start a camera that doesn't configure detectors for them.
 
-Each frame is downscaled (default width 320), converted to grey, blurred and
-compared with a slowly adapting running-average background. The changed
-fraction of pixels is `frame.motion`; at or above `min_area` (default 0.2 %)
-the frame counts as `moving`. The background absorbs gradual light changes.
-Plugins debounce further with *sustained motion*: movement must last a few
-seconds, and still frames shorter than a gap tolerance (2 s) don't restart
-the count.
+Debouncing and schedules come from the SDK (`ipcam.sdk`), so every plugin
+uses the same tested helpers:
 
-!!! warning "Limits of pixel motion"
-    Anything that changes pixels counts: a TV, a pet, curtains in a draught,
-    and **the camera itself moving**. Such motion can keep `inactivity` from
-    ever firing, or clear an alert with nobody there. In the M2 live test a
-    camera nudge (view shifted ~20 px, exposure readjusted) changed 29 % of
-    the pixels and sent a false "Movement again". No threshold separates that
-    from a person: a shifted view changes more pixels than someone walking
-    in. Pixel motion is therefore only a cheap trigger; presence will come
-    from a person detector with tracking / optical flow
-    ([D-014](../decisions.md#d-014)).
+| Helper | Does |
+|---|---|
+| `SustainedSignal` | True once a boolean signal (e.g. "moving", "person present") has held for N seconds, tolerating short gaps. Today's private `SustainedMotion`, generalised. |
+| `DailyWindow` | A local-time window like `05:00-12:00` or `always`, including windows across midnight |

@@ -33,9 +33,11 @@ hand or use pip.
 
 ## Layout
 
-- `src/ipcam/` — package (src layout). Planned modules: `registry`, `events`,
-  `config`, `dispatcher`, `pipeline`, `heartbeat`, `cli`, and subpackages
-  `sources/`, `pose/`, `plugins/`, `notifiers/`.
+- `src/ipcam/` — package (src layout): core modules (`registry`, `events`,
+  `frames`, `config`, `dispatcher`, `pipeline`, `runtime`, `heartbeat`,
+  `api`, `cli`) and one subpackage per component kind: `gateways/`,
+  `sources/`, `detectors/`, `plugins/`, `notifiers/`. `sdk/` is the stable
+  public API for components; `testing/` holds fakes and contract tests.
 - `tests/` — pytest, mirrors the package structure.
 - `docs/` — Zensical site (`zensical.toml`): `architecture/` grouped by
   layer (`ingest/`, `analysis/`, `plugins/`, `alerting/`, plus `index.md`
@@ -60,17 +62,25 @@ hand or use pip.
   and flake8 `WPS432` (numbers anywhere); silencing either with `noqa` fails
   `task lint`. Keyword-argument defaults are fine — the parameter name is
   the name. Tests may use literal expected values.
-- **Registry pattern:** gateways, sources, plugins, pose backends and notifiers register
+- **Registry pattern:** gateways, sources, detectors, plugins and notifiers register
   via a decorator on the shared `Registry[T]`. Never maintain lists of
   built-ins: a registry auto-imports every non-`_` module of its `package`.
   Helpers that must not be imported that way go in `_private` modules.
   Third-party components register via entry points
-  (`ipcam.gateways`, `ipcam.sources`, `ipcam.plugins`, `ipcam.pose`,
-  `ipcam.notifiers`).
+  (`ipcam.gateways`, `ipcam.sources`, `ipcam.detectors`, `ipcam.plugins`,
+  `ipcam.notifiers`). The core never names a component.
+- **Detectors produce facts, plugins decide.** Detectors declare `provides`
+  / `requires` annotation keys; plugins declare `requires`. Never add fields
+  to `Frame` for a new fact: add an annotation key. Components import only
+  from `ipcam.sdk` (built-ins may use their own subpackage's private helpers);
+  changing `ipcam.sdk` needs a decision record (D-015).
+- **Every component kind has contract tests** in `ipcam.testing`; a new
+  component subclasses its contract in its test module.
   Constructors take explicit keyword arguments (no `**kwargs`) so config typos
   fail at startup.
 - Keep detection logic **pure** (e.g. `FallAnalyzer` takes timestamps +
-  keypoints) so it is unit-testable without models or video.
+  tracks) so it is unit-testable without models or video. Model runtimes
+  (OpenVINO, PyTorch) are optional extras imported inside their detector.
 - Secrets only via `${ENV}` in YAML config, never committed. **Never log
   URLs or values containing tokens/passwords.** `task secrets` must pass;
   silence a genuine false positive by fingerprint in `.betterleaksignore`,

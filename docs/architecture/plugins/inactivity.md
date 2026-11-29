@@ -17,6 +17,6 @@ plugins:
   inactivity: {minutes: 30, active_hours: "07:00-22:00"}
 ```
 
-Based on [motion detection](index.md#motion-detection), with its limits: a
+Requires `MOTION` from the [`motion` detector](../detectors/motion.md), with its limits: a
 camera nudge can send a false `inactivity.cleared`
 ([D-014](../decisions.md#d-014)).

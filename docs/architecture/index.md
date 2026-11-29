@@ -16,10 +16,14 @@ component can be swapped without touching the others.
 |---|---|---|
 | **Cameras** | Cameras | Produce video | Any device that streams video: IP camera, phone camera app, ONVIF device, … |
 | **[Ingest](ingest/media-gateway.md)** | Take in every camera, authenticate, publish one stable stream per camera | Media gateway (MediaMTX; go2rtc possible later) |
-| **Analysis** | Read streams, detect, decide, dispatch alerts | [ipcam service](analysis/ipcam-service.md) with its [plugins](plugins/index.md); optional [Frigate](analysis/frigate.md) NVR |
-| **[Plugins](plugins/index.md)** | The detections inside ipcam | [`first_activity`](plugins/first-activity.md), [`inactivity`](plugins/inactivity.md), [`fall_detection`](plugins/fall-detection.md) (M3) |
+| **Analysis** | Read streams, run detectors and plugins, dispatch alerts | [ipcam service](analysis/ipcam-service.md); optional [Frigate](analysis/frigate.md) NVR |
+| ↳ **[Detectors](detectors/index.md)** | Turn pixels into facts: motion, people and keypoints, tracks | [`motion`](detectors/motion.md); M3: [`yolo_pose`](detectors/pose.md), [`tracker`](detectors/tracker.md) |
+| ↳ **[Plugins](plugins/index.md)** | Turn facts into decisions and events | [`first_activity`](plugins/first-activity.md), [`inactivity`](plugins/inactivity.md); M3: [`fall_detection`](plugins/fall-detection.md) |
 | **Alerting & access** | Reach the family, let them respond and look in | [Home Assistant](alerting/home-assistant.md), ntfy / Telegram, Healthchecks.io, [Tailscale](alerting/remote-access.md) |
 
+Detectors and plugins are the analysis layer's two extension points;
+gateways, sources and notifiers are the others. All of them follow one
+model, described in [Contributing](../contributing/index.md).
 [Decisions](decisions.md) records why each choice was made, across all
 layers. Concrete hardware lives under
 [Deployment → Example setup](../deployment/example-setup.md).
@@ -90,8 +94,9 @@ flowchart LR
    on the home network, or accepting pushed streams (SRT, WebRTC/WHIP) from
    cameras elsewhere over Tailscale — and republishes each one at a stable
    URL keyed by camera id. Each camera serves exactly one client.
-2. **ipcam** reads each camera's stream from the gateway, throttles to a low
-   analysis rate, and feeds frames to the plugins enabled for that camera.
+2. **ipcam** reads each camera's stream from the gateway and throttles to a
+   low analysis rate. **Detectors** annotate each frame (motion, people,
+   tracks), and the **plugins** enabled for that camera read those annotations.
    Frigate, if used for recording, is just another reader.
 3. Plugins emit **events** (e.g. `fall.confirmed`, `inactivity.alert`,
    `activity.first_of_day`) in a versioned JSON format. The dispatcher
@@ -109,9 +114,12 @@ flowchart LR
 
 - **Camera-agnostic.** Anything that speaks a standard video protocol can be
   a camera; only the gateway talks to devices.
-- **Swappable everything.** Gateways, sources, plugins, pose backends and
+- **Swappable everything.** Gateways, sources, detectors, plugins and
   notifiers live in registries; third-party packages add more via entry
-  points.
+  points. The core knows no component by name.
+- **Facts, then decisions.** Detectors produce typed annotations; plugins
+  only read the ones they declare. A better detector improves every plugin
+  that uses its facts, and plugins don't change.
 - **Ambient only.** Nobody wears a device. Bathrooms and bedrooms get radar,
   never cameras.
 - **Fail loud.** Silence must never look like "all is well" — hence the
@@ -121,7 +129,8 @@ flowchart LR
 
 Deep dives, by layer: **Ingest** — [Media gateway & protocols](ingest/media-gateway.md) ·
 **Analysis** — [ipcam service](analysis/ipcam-service.md), [Frigate](analysis/frigate.md) ·
-**Plugins** — [overview & motion](plugins/index.md), [`first_activity`](plugins/first-activity.md),
+**Detectors** — [overview](detectors/index.md), [`motion`](detectors/motion.md), [`yolo_pose`](detectors/pose.md), [`tracker`](detectors/tracker.md) ·
+**Plugins** — [overview](plugins/index.md), [`first_activity`](plugins/first-activity.md),
 [`inactivity`](plugins/inactivity.md), [Fall detection](plugins/fall-detection.md) ·
 **Alerting & access** — [Home Assistant](alerting/home-assistant.md), [Remote access](alerting/remote-access.md) ·
 [Decisions](decisions.md)

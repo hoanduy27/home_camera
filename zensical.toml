@@ -15,6 +15,12 @@ nav = [
       { "ipcam service" = "architecture/analysis/ipcam-service.md" },
       { "Frigate (optional NVR)" = "architecture/analysis/frigate.md" },
     ] },
+    { "Detectors" = [
+      "architecture/detectors/index.md",
+      { "motion" = "architecture/detectors/motion.md" },
+      { "yolo_pose" = "architecture/detectors/pose.md" },
+      { "tracker" = "architecture/detectors/tracker.md" },
+    ] },
     { "Plugins" = [
       "architecture/plugins/index.md",
       { "first_activity" = "architecture/plugins/first-activity.md" },
@@ -36,6 +42,7 @@ nav = [
     { "Example setup" = "deployment/example-setup.md" },
   ] },
   { "Development" = "development.md" },
+  { "Contributing" = "contributing/index.md" },
 ]
 
 # Pan / zoom / fullscreen for Mermaid diagrams

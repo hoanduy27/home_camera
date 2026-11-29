@@ -12,4 +12,4 @@ plugins:
   first_activity: {window: "05:00-12:00", min_motion_s: 5}
 ```
 
-Based on [motion detection](index.md#motion-detection), with its limits.
+Requires `MOTION` from the [`motion` detector](../detectors/motion.md), with its limits.

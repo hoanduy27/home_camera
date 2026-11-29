@@ -3,8 +3,10 @@
 !!! info "Status"
     **Built:** registries, events, config, dispatcher, notifiers (M1);
     gateways, sources, motion detection, `first_activity` and `inactivity`
-    plugins, camera workers, heartbeat, REST API (M2). **Planned:** pose
-    backends and `fall_detection` (M3), privacy mode (M5).
+    plugins, camera workers, heartbeat, REST API (M2). **M2.5:** detector
+    stage, `ipcam.sdk`, `ipcam.testing`, `ipcam new`
+    ([D-015](../decisions.md#d-015)). **Planned:** `yolo_pose`, `tracker`,
+    `fall_detection`, `replay` (M3); privacy mode (M5).
 
 The Python service in this repo. One process, one worker thread per camera.
 
@@ -14,33 +16,36 @@ The Python service in this repo. One process, one worker thread per camera.
 src/ipcam/
 ├── registry.py      # generic Registry[T]: @register, package scan, lazy entry points
 ├── events.py        # Severity, Event (ipcam.event/v1)
-├── frames.py        # Frame: image + capture time + motion results
+├── frames.py        # Frame: image + capture time + annotations (M2.5; today: motion fields)
 ├── config.py        # YAML + ${VAR:-default} expansion + pydantic validation
 ├── dispatcher.py    # severity routes, cooldowns, retries, parallel delivery
-├── motion.py        # MotionDetector (frame differencing vs. running background)
 ├── pipeline.py      # CameraWorker per camera, CameraStatus, EventLog
 ├── heartbeat.py     # Healthchecks ping / fail
 ├── runtime.py       # builds and runs everything from the config
 ├── api.py           # FastAPI app (Swagger at /docs)
 ├── app.py           # notifier/dispatcher wiring
 ├── logs.py          # logging with secret redaction
-├── cli.py           # run / check-config / test-notify / plugins
+├── cli.py           # run / check-config / test-notify / plugins (+ new, replay)
+├── sdk/             # M2.5: stable public API for components (annotations, helpers)
+├── testing/         # M2.5: fakes + contract tests for contributors
 ├── gateways/        # mediamtx, static (go2rtc later)
 ├── sources/         # opencv (RTSP/HTTP/file)
-├── plugins/         # first_activity, inactivity (+ private _schedule, _motion helpers)
+├── detectors/       # M2.5: motion (moved from motion.py); M3: yolo_pose, tracker
+├── plugins/         # first_activity, inactivity; M3: fall_detection
 └── notifiers/       # log, ntfy, homeassistant, telegram
 ```
 
 ## Registries
 
-Five registries share one generic implementation:
+Five registries share one generic implementation (M2.5 turns the planned
+pose-backend registry into the general detector registry):
 
 | Registry | Entry-point group | Built-ins |
 |---|---|---|
 | gateways | `ipcam.gateways` | `mediamtx`, `static` |
 | sources | `ipcam.sources` | `opencv` |
 | plugins | `ipcam.plugins` | `first_activity`, `inactivity` (`fall_detection` in M3) |
-| pose backends | `ipcam.pose` | planned (M3): `yolo_openvino`, `yolo_ultralytics` |
+| [detectors](../detectors/index.md) | `ipcam.detectors` | M2.5: `motion`; M3: `yolo_pose`, `yolo_pose_ultralytics`, `tracker` |
 | notifiers | `ipcam.notifiers` | `log`, `ntfy`, `homeassistant`, `telegram` |
 
 Components register themselves with a decorator
@@ -59,9 +64,10 @@ class PushoverNotifier(HttpNotifier):
     def __init__(self, *, user_key: str, app_token: str) -> None: ...
 ```
 Constructors take **explicit keyword arguments**, so a typo in the YAML config
-fails at startup instead of being silently ignored. Plugins additionally
-receive a `PluginContext` (camera id and name, instance name, household
-timezone) as their first positional argument.
+fails at startup instead of being silently ignored. Detectors and plugins
+additionally receive a context (camera id and name, instance name, household
+timezone) as their first positional argument. How to write one:
+[Contributing](../../contributing/index.md).
 
 ## Frame flow
 
@@ -72,15 +78,19 @@ timezone) as their first positional argument.
    latency. Video files are read in order and stamped with media time, so
    replays are deterministic.
 2. **Worker** (one thread per camera) — samples at `analysis_fps` (default 2),
-   reconnects with exponential backoff (1 s → 60 s), runs the
-   **motion detector once per frame** and attaches the result
-   (`frame.motion`, `frame.moving`) before calling each plugin. A crashing
-   plugin is logged and skipped; it never stops the camera.
-3. **Plugins** — return zero or more `Event`s, usually with the frame
-   attached as a JPEG snapshot.
-4. **Dispatcher** — keyed by `(camera, plugin, event type)`: cooldown,
+   and reconnects with exponential backoff (1 s → 60 s). After a reconnect
+   it calls `reset()` on every detector.
+3. **[Detectors](../detectors/index.md)**: run once per analysed frame,
+   in dependency order, and add typed annotations (`MOTION`, `PEOPLE`,
+   `TRACKS`, …) to the frame. *(M2.5; today the worker runs the motion
+   detector directly and sets `frame.motion` / `frame.moving`.)*
+4. **[Plugins](../plugins/index.md)**: read the annotations they declared
+   in `requires`, and return zero or more `Event`s, usually with the frame
+   attached as a JPEG snapshot. A crashing detector or plugin is logged and
+   skipped; it never stops the camera.
+5. **Dispatcher** — keyed by `(camera, plugin, event type)`: cooldown,
    minimum-severity per notifier, retries with backoff, JPEG snapshot attached.
-5. **Notifiers** — deliver. URLs containing tokens are never logged.
+6. **Notifiers** — deliver. URLs containing tokens are never logged.
 
 ## Plugins
 
@@ -138,7 +148,8 @@ cameras:
   livingroom:                      # id = gateway path: lowercase, digits, hyphens
     name: Living room
     analysis_fps: 2
-    motion: {threshold: 25, min_area: 0.002}
+    detectors:                     # M2.5 (today: `motion:` at camera level)
+      motion: {threshold: 25, min_area: 0.002}
     plugins:
       first_activity: {window: "05:00-12:00"}
       inactivity: {minutes: 30, active_hours: "07:00-22:00"}
