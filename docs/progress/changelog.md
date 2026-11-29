@@ -5,6 +5,13 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **Architecture docs grouped by layer.** Pages now sit under *Ingest*
+  (media gateway), *Analysis* (ipcam service, Frigate), *Plugins* (plugin
+  model and motion detection, plus one page per plugin: `first_activity`,
+  `inactivity`, fall detection) and *Alerting & access* (Home Assistant,
+  remote access); *Decisions* stays as the cross-layer log. *Example setup*
+  moved to *Deployment*, which describes concrete hardware. The overview has
+  a layer table and a diagram grouped by layer.
 - **M2 done.** Live test with the real camera through the gateway, ipcam in
   its container: "Up and moving" (info), "No movement for 2 min" (warning,
   with snapshot) and "Movement again" (info) all reached the phone via ntfy,

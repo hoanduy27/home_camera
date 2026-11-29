@@ -164,7 +164,8 @@ def test_fullscreen_fits_centres_and_exits(page):
 
 
 def test_instant_navigation_enhances_new_page(page):
-    page.click('.md-sidebar--primary a[href$="fall-detection/"]')
+    # An in-page link (the sidebar entry sits in a collapsed section) also navigates instantly.
+    page.locator('.md-content a[href$="fall-detection/"]').first.click()
     page.wait_for_url("**/fall-detection/")
     page.wait_for_selector(f".mv {DIAGRAM}", timeout=15_000)
     assert page.locator(".mv").count() == 1

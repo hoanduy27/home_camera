@@ -64,7 +64,7 @@ substance — supersede it with a new one.
 - **Decision:** the only formats we define are a camera catalog (single
   source of truth for gateway/Frigate/ipcam config) and the
   `ipcam.event/v1` JSON event schema. See
-  [Media gateway & protocols](media-gateway.md#our-own-formats).
+  [Media gateway & protocols](ingest/media-gateway.md#our-own-formats).
 - **Consequences:** consumers (HA, MQTT subscribers) can rely on a stable
   contract; breaking changes need a version bump.
 

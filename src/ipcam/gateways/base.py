@@ -1,4 +1,4 @@
-"""Media gateway interface and registry; see docs/architecture/media-gateway.md."""
+"""Media gateway interface and registry; see docs/architecture/ingest/media-gateway.md."""
 
 import urllib.parse
 from abc import ABC, abstractmethod

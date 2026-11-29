@@ -4,7 +4,7 @@
 
 !!! warning
     Video fall detection is a supplement, not a medical device. It misses
-    some falls and raises false alarms. See [Safety caveats](../caveats.md).
+    some falls and raises false alarms. See [Safety caveats](../../caveats.md).
 
 ## Pose estimation
 
@@ -20,7 +20,7 @@ The model is **YOLO-pose** (e.g. `yolo11n-pose`): per-person bounding box plus
 Other runtimes (e.g. ONNX Runtime) can be added as further backends without
 touching the plugin. The model is exported once on a dev machine
 (`yolo export model=yolo11n-pose.pt format=openvino`) and the IR is copied to
-the server. See [decision D-001](decisions.md#d-001).
+the server. See [decision D-001](../decisions.md#d-001).
 
 ## Heuristic (`FallAnalyzer`)
 

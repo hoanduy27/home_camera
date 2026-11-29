@@ -3,9 +3,8 @@
 !!! info "Status"
     **Built:** registries, events, config, dispatcher, notifiers (M1);
     gateways, sources, motion detection, `first_activity` and `inactivity`
-    plugins, camera workers, heartbeat, REST API (M2, in progress — tests
-    and deployment wiring still being added). **Planned:** pose backends and
-    `fall_detection` (M3), privacy mode (M5).
+    plugins, camera workers, heartbeat, REST API (M2). **Planned:** pose
+    backends and `fall_detection` (M3), privacy mode (M5).
 
 The Python service in this repo. One process, one worker thread per camera.
 
@@ -67,7 +66,7 @@ timezone) as their first positional argument.
 ## Frame flow
 
 1. **Source** (`opencv`) — opens the camera's URL from the
-   [media gateway](media-gateway.md) with OpenCV's FFmpeg backend, RTSP over
+   [media gateway](../ingest/media-gateway.md) with OpenCV's FFmpeg backend, RTSP over
    TCP. A grabber thread always holds the *latest* frame of a live stream
    (stale frames are dropped, never queued), so slow analysis never adds
    latency. Video files are read in order and stamped with media time, so
@@ -85,49 +84,9 @@ timezone) as their first positional argument.
 
 ## Plugins
 
-### Motion detection
-
-Each frame is downscaled (default width 320), converted to grey, blurred and
-compared with a slowly adapting running-average background. The changed
-fraction of pixels is `frame.motion`; at or above `min_area` (default 0.2 %)
-the frame counts as `moving`. The background absorbs gradual light changes.
-Plugins debounce further with *sustained motion*: movement must last a few
-seconds, and still frames shorter than a gap tolerance (2 s) don't restart
-the count.
-
-!!! warning "Limits of pixel motion"
-    Anything that changes pixels counts: a TV, a pet, curtains in a draught,
-    and **the camera itself moving**. Such motion can keep `inactivity` from
-    ever firing, or clear an alert with nobody there. In the M2 live test a
-    camera nudge (view shifted ~20 px, exposure readjusted) changed 29 % of
-    the pixels and sent a false "Movement again". No threshold separates that
-    from a person: a shifted view changes more pixels than someone walking
-    in. Pixel motion is therefore only a cheap trigger; presence will come
-    from a person detector with tracking / optical flow
-    ([D-014](decisions.md#d-014)).
-
-### `first_activity` — "they're up"
-
-Emits `activity.first_of_day` (info, with snapshot) on the first sustained
-motion (`min_motion_s`, default 5 s) inside `window` (default
-`05:00-12:00`), once per local day. Motion outside the window, such as a
-night-time trip to the kitchen, is ignored.
-
-### `inactivity`
-
-Counts idle seconds **only inside `active_hours`** (default `07:00-22:00`)
-and emits `inactivity.alert` (warning) after `minutes` (default 30):
-
-- the count **restarts at the start of each active period**, so sleeping
-  through the night never causes a morning alert, but not getting up does;
-- gaps without frames longer than `max_gap_s` (30 s) are not counted, since a
-  dead camera is the heartbeat's job;
-- the first sustained motion after an alert emits `inactivity.cleared` (info);
-- optional `repeat_minutes` repeats the alert while inactivity continues.
-
-### `fall_detection`
-
-Planned for M3; see [Fall detection](fall-detection.md).
+Plugins turn analysed frames into events. The plugin model, the shared
+motion detector and every built-in plugin are described in
+[Plugins](../plugins/index.md).
 
 ## REST API
 

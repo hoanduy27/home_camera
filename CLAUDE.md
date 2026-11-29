@@ -37,8 +37,10 @@ hand or use pip.
   `config`, `dispatcher`, `pipeline`, `heartbeat`, `cli`, and subpackages
   `sources/`, `pose/`, `plugins/`, `notifiers/`.
 - `tests/` — pytest, mirrors the package structure.
-- `docs/` — Zensical site (`zensical.toml`): `architecture/`, `progress/`,
-  `caveats.md`, `deployment.md`, `development.md`; custom JS/CSS in
+- `docs/` — Zensical site (`zensical.toml`): `architecture/` grouped by
+  layer (`ingest/`, `analysis/`, `plugins/`, `alerting/`, plus `index.md`
+  overview and `decisions.md`), `progress/`, `deployment/` (guide and
+  `example-setup.md`), `caveats.md`, `development.md`; custom JS/CSS in
   `docs/assets/` (registered via `extra_javascript`/`extra_css`). Any docs
   JS gets browser tests in `tests/e2e/` (marker `e2e`, `uv run task docs:e2e`).
 - `Dockerfile`, `docker-compose.yml`, `deploy/` — container stack. Committed
@@ -104,7 +106,8 @@ Docs are part of every change, not an afterthought. A change is not done until:
 2. **Architecture reflects reality.** If a change adds, removes or alters a
    component, interface, data flow, config key or runtime dependency, update
    the matching page under `docs/architecture/` — the overview for anything
-   cross-cutting, the deep-dive page for details. Update a page's
+   cross-cutting, the deep-dive page in its layer folder for details. Each
+   plugin has its own page under `docs/architecture/plugins/`. Update a page's
    `Status` admonition when its component moves from planned to built.
 3. **Decisions are recorded.** A choice between alternatives (library,
    runtime, protocol, deployment) gets a new `D-NNN` entry in
@@ -121,7 +124,7 @@ interfaces).
 camera, phone app, ONVIF device, …) and any Linux host. Docs describe roles
 and requirements ("a camera that streams RTSP", "an Intel iGPU, if present"),
 not specific models. Concrete devices (the J7 Prime phone, the Inspiron
-laptop) appear **only** in `docs/architecture/example-setup.md`, as examples.
+laptop) appear **only** in `docs/deployment/example-setup.md`, as examples.
 The same applies to code: no device-specific URLs, paths or assumptions
 outside example configs.
 

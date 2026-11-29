@@ -1,9 +1,28 @@
 # Architecture overview
 
 !!! info "Status"
-    Design agreed, not yet built. See [Progress](../progress/index.md) for what
-    exists today. Pages under *Architecture* describe the **target** design and
-    mark anything not yet implemented.
+    Ingest (MediaMTX), the ipcam service with the motion-based plugins, and
+    alerting via ntfy / Telegram / Home Assistant webhooks are **built** (M1, M2).
+    Fall detection (M3) and the Home Assistant side (M5) are planned. Each
+    page marks what is not built yet; see [Progress](../progress/index.md).
+
+## Layers
+
+The system is organised in layers along the path video and alerts take.
+Each layer only talks to its neighbours through standard protocols, so any
+component can be swapped without touching the others.
+
+| Layer | Job | Components |
+|---|---|---|
+| **Cameras** | Cameras | Produce video | Any device that streams video: IP camera, phone camera app, ONVIF device, … |
+| **[Ingest](ingest/media-gateway.md)** | Take in every camera, authenticate, publish one stable stream per camera | Media gateway (MediaMTX; go2rtc possible later) |
+| **Analysis** | Read streams, detect, decide, dispatch alerts | [ipcam service](analysis/ipcam-service.md) with its [plugins](plugins/index.md); optional [Frigate](analysis/frigate.md) NVR |
+| **[Plugins](plugins/index.md)** | The detections inside ipcam | [`first_activity`](plugins/first-activity.md), [`inactivity`](plugins/inactivity.md), [`fall_detection`](plugins/fall-detection.md) (M3) |
+| **Alerting & access** | Reach the family, let them respond and look in | [Home Assistant](alerting/home-assistant.md), ntfy / Telegram, Healthchecks.io, [Tailscale](alerting/remote-access.md) |
+
+[Decisions](decisions.md) records why each choice was made, across all
+layers. Concrete hardware lives under
+[Deployment → Example setup](../deployment/example-setup.md).
 
 ## Tech stack at a glance
 
@@ -12,22 +31,22 @@ The system has two halves joined by standard protocols: a **camera side**
 A media gateway sits between them, so neither half knows about the other's
 hardware.
 
-| Component | Role | Runs as |
-|---|---|---|
-| **Cameras** — any device that streams video (IP camera, phone camera app, ONVIF device, …) | Video source: RTSP/HTTP pulled by the gateway, or pushed via SRT/WebRTC/RTSP | On the device |
-| **[Media gateway](media-gateway.md)** — MediaMTX (go2rtc possible later) | Ingests every camera, authenticates, exposes one stable stream per camera | Docker |
-| **[ipcam service](ipcam-service.md)** (this repo) | Analysis plugins (fall, inactivity, first activity), alert dispatch, heartbeat | Docker |
-| **[Frigate](frigate.md)** (optional) | NVR: recording and person detection, reading from the gateway | Docker |
-| **[Home Assistant](home-assistant.md)** | Family accounts, dashboard, push notifications, acknowledge/escalation, privacy mode | Docker |
-| **[Tailscale](remote-access.md)** | Private network: family access and remote camera push, Google sign-in | Host daemon |
-| **Healthchecks.io** | Dead-man's switch: alerts if heartbeats stop | External SaaS |
-| **ntfy / Telegram** | Fallback alert channels independent of Home Assistant | External |
+| Component | Layer | Role | Runs as |
+|---|---|---|---|
+| **Cameras** — any device that streams video (IP camera, phone camera app, ONVIF device, …) | Cameras | Video source: RTSP/HTTP pulled by the gateway, or pushed via SRT/WebRTC/RTSP | On the device |
+| **[Media gateway](ingest/media-gateway.md)** — MediaMTX (go2rtc possible later) | Ingest | Ingests every camera, authenticates, exposes one stable stream per camera | Docker |
+| **[ipcam service](analysis/ipcam-service.md)** (this repo) | Analysis | Analysis plugins (fall, inactivity, first activity), alert dispatch, heartbeat | Docker |
+| **[Frigate](analysis/frigate.md)** (optional) | Analysis | NVR: recording and person detection, reading from the gateway | Docker |
+| **[Home Assistant](alerting/home-assistant.md)** | Alerting & access | Family accounts, dashboard, push notifications, acknowledge/escalation, privacy mode | Docker |
+| **[Tailscale](alerting/remote-access.md)** | Alerting & access | Private network: family access and remote camera push, Google sign-in | Host daemon |
+| **Healthchecks.io** | Alerting & access | Dead-man's switch: alerts if heartbeats stop | External SaaS |
+| **ntfy / Telegram** | Alerting & access | Fallback alert channels independent of Home Assistant | External |
 
 **Home machine:** analysis runs on an always-on Linux host **in the home**
 that can run Docker — video never leaves the house. All services are
 containers (no Home Assistant OS VM) to keep resource use modest enough for a
 small machine such as an old laptop or mini PC. Concrete hardware used in
-practice is described in [Example setup](example-setup.md).
+practice is described in [Example setup](../deployment/example-setup.md).
 
 ## How the pieces work together
 
@@ -37,23 +56,29 @@ practice is described in [Example setup](example-setup.md).
 
 ```mermaid
 flowchart LR
-    subgraph cams["Camera side (any device)"]
+    subgraph cams["Cameras (any device)"]
         lan["LAN camera"]
         remote["Camera off the LAN"]
     end
-    subgraph home["Home machine"]
+    subgraph ingest["Ingest"]
         gw["Media gateway<br/>MediaMTX"]
+    end
+    subgraph analysis["Analysis"]
         ipcam["ipcam service<br/>plugins → dispatcher"]
         frigate["Frigate<br/>(optional NVR)"]
+    end
+    subgraph alerting["Alerting & access"]
         ha["Home Assistant"]
+        ntfy["ntfy / Telegram"]
+        hc["Healthchecks.io"]
     end
     gw -- "RTSP pull" --> lan
     remote -- "SRT / WHIP push<br/>over Tailscale" --> gw
     gw -- "RTSP rtsp://gw/&lt;camera_id&gt;" --> ipcam
     gw -- RTSP --> frigate
     ipcam -- "event v1 JSON<br/>webhook / MQTT" --> ha
-    ipcam -- push --> ntfy["ntfy / Telegram"]
-    ipcam -- heartbeat --> hc["Healthchecks.io"]
+    ipcam -- push --> ntfy
+    ipcam -- heartbeat --> hc
     frigate -. clips .-> ha
     ha -- Companion app push --> phones["Family phones"]
     ntfy --> phones
@@ -94,8 +119,9 @@ flowchart LR
 - **Pure, testable core.** Detection logic (e.g. `FallAnalyzer`) is pure
   Python, unit-tested with synthetic inputs, independent of models and video.
 
-Deep dives: [Media gateway & protocols](media-gateway.md) ·
-[ipcam service](ipcam-service.md) ·
-[Fall detection](fall-detection.md) · [Frigate](frigate.md) ·
-[Home Assistant](home-assistant.md) · [Remote access](remote-access.md) ·
-[Decisions](decisions.md) · [Example setup](example-setup.md)
+Deep dives, by layer: **Ingest** — [Media gateway & protocols](ingest/media-gateway.md) ·
+**Analysis** — [ipcam service](analysis/ipcam-service.md), [Frigate](analysis/frigate.md) ·
+**Plugins** — [overview & motion](plugins/index.md), [`first_activity`](plugins/first-activity.md),
+[`inactivity`](plugins/inactivity.md), [Fall detection](plugins/fall-detection.md) ·
+**Alerting & access** — [Home Assistant](alerting/home-assistant.md), [Remote access](alerting/remote-access.md) ·
+[Decisions](decisions.md)

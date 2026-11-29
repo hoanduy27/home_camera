@@ -8,20 +8,33 @@ nav = [
   { "Safety caveats" = "caveats.md" },
   { "Architecture" = [
     "architecture/index.md",
-    { "Media gateway & protocols" = "architecture/media-gateway.md" },
-    { "ipcam service" = "architecture/ipcam-service.md" },
-    { "Fall detection" = "architecture/fall-detection.md" },
-    { "Frigate" = "architecture/frigate.md" },
-    { "Home Assistant" = "architecture/home-assistant.md" },
-    { "Remote access" = "architecture/remote-access.md" },
+    { "Ingest" = [
+      { "Media gateway & protocols" = "architecture/ingest/media-gateway.md" },
+    ] },
+    { "Analysis" = [
+      { "ipcam service" = "architecture/analysis/ipcam-service.md" },
+      { "Frigate (optional NVR)" = "architecture/analysis/frigate.md" },
+    ] },
+    { "Plugins" = [
+      "architecture/plugins/index.md",
+      { "first_activity" = "architecture/plugins/first-activity.md" },
+      { "inactivity" = "architecture/plugins/inactivity.md" },
+      { "Fall detection" = "architecture/plugins/fall-detection.md" },
+    ] },
+    { "Alerting & access" = [
+      { "Home Assistant" = "architecture/alerting/home-assistant.md" },
+      { "Remote access" = "architecture/alerting/remote-access.md" },
+    ] },
     { "Decisions" = "architecture/decisions.md" },
-    { "Example setup" = "architecture/example-setup.md" },
   ] },
   { "Progress" = [
     "progress/index.md",
     { "Changelog" = "progress/changelog.md" },
   ] },
-  { "Deployment" = "deployment.md" },
+  { "Deployment" = [
+    "deployment/index.md",
+    { "Example setup" = "deployment/example-setup.md" },
+  ] },
   { "Development" = "development.md" },
 ]
 
