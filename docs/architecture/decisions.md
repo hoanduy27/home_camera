@@ -121,7 +121,8 @@ substance — supersede it with a new one.
   reads RTSP over TCP (`OPENCV_FFMPEG_CAPTURE_OPTIONS`), and its image ops
   cover the motion detector and JPEG encoding. A grabber thread keeps only
   the latest frame so analysis never lags the live picture.
-- **Consequences:** a larger image (size recorded when the image is rebuilt); one dependency instead of
+- **Consequences:** the image grows from 144 MB to 416 MB (OpenCV's bundled FFmpeg
+  and NumPy); one dependency instead of
   separate decoder (PyAV) and image (Pillow) libraries. Swappable through
   the `sources` registry.
 

@@ -25,7 +25,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 - [x] No-magic-values lint (D-013)
 - [x] Unit tests for all M2 modules: 347 tests, 99.8 % coverage (frames, motion,
   plugins, gateways, sources, worker, heartbeat, API, runtime, CLI `run`)
-- [ ] Compose: ipcam as a long-running service; example config / `.env`
+- [x] Compose: ipcam as a long-running service (health-checked); example config / `.env`
 - [ ] Frigate config no longer rewritten inside the repo
 - [ ] Real alerts on the phone: "they're up" and inactivity
 

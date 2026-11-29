@@ -1,9 +1,8 @@
 # Deployment
 
 !!! info "Status"
-    The container stack (gateway, Home Assistant, optional Frigate) and the
-    ipcam image work today. ipcam itself runs on demand (`test-notify`,
-    `check-config`) until the long-running `ipcam run` service lands in M2.
+    The whole stack runs: gateway, ipcam (`ipcam run`: cameras, plugins,
+    heartbeat, REST API), Home Assistant, optional Frigate.
 
 Everything runs with Docker Compose on one always-on Linux machine in the
 home. See [Architecture](architecture/index.md) for how the pieces fit and
@@ -13,8 +12,8 @@ home. See [Architecture](architecture/index.md) for how the pieces fit and
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | The stack: `mediamtx`, `homeassistant`, `ipcam` (profile `cli`), `frigate` (profile `nvr`) |
-| `Dockerfile` | ipcam image: multi-stage uv build, non-root, no dev dependencies |
+| `docker-compose.yml` | The stack: `mediamtx`, `ipcam`, `homeassistant`, `frigate` (profile `nvr`) |
+| `Dockerfile` | ipcam image: multi-stage uv build, non-root, runtime deps only (~420 MB, mostly OpenCV/FFmpeg); runs `ipcam run` |
 | `deploy/mediamtx/mediamtx.yml` | Gateway config — **no credentials**; they are injected as `MTX_*` env vars |
 | `deploy/frigate/config.yml` | Optional NVR config reading from the gateway |
 | `.env` (from `.env.example`) | All secrets and per-camera settings; git-ignored |
@@ -24,13 +23,28 @@ home. See [Architecture](architecture/index.md) for how the pieces fit and
 ## First start
 
 ```sh
-cp .env.example .env               # fill in every value; passwords must not be empty
-cp config.example.yaml config.yaml
+cp .env.example .env               # fill in every value; passwords/token must not be empty
+cp config.example.yaml config.yaml # cameras, plugins, notifiers
 uv run task docker:config          # validate compose + .env
-docker compose up -d               # mediamtx + homeassistant
+docker compose run --rm ipcam check-config   # validate config.yaml in the real image
+docker compose up -d               # mediamtx + ipcam + homeassistant
 docker compose logs -f mediamtx    # expect "[path <camera>] stream is available and online"
-uv run task gateway:test           # end-to-end check (see below)
+uv run task gateway:test           # end-to-end gateway check (see below)
+docker compose ps ipcam            # expect "(healthy)"
 ```
+
+ipcam's API is then at `http://<host>:8000`, with Swagger UI at
+`http://<host>:8000/docs` (click *Authorize* and paste `IPCAM_API_TOKEN`).
+For example:
+
+```sh
+curl -s http://localhost:8000/health
+curl -s -H "Authorization: Bearer $IPCAM_API_TOKEN" http://localhost:8000/cameras
+curl -s -H "Authorization: Bearer $IPCAM_API_TOKEN" -o snap.jpg \
+  http://localhost:8000/cameras/livingroom/snapshot
+```
+
+After editing `config.yaml`, apply it with `docker compose restart ipcam`.
 
 Then open Home Assistant on port 8123 to create the owner account, and send
 a test alert:
@@ -111,6 +125,7 @@ for measured numbers from a phone camera.
 | 8889/tcp, 8189/udp | MediaMTX WebRTC / WHIP | LAN / tailnet (authenticated) |
 | 8890/udp | MediaMTX SRT | LAN / tailnet (authenticated) |
 | 9997/tcp | MediaMTX control API | host-local only |
+| 8000/tcp | ipcam REST API + Swagger UI (`/health` public, rest token-protected) | LAN / tailnet |
 | 8123/tcp | Home Assistant | LAN / tailnet |
 | 8971/tcp | Frigate UI (profile `nvr`) | LAN / tailnet |
 

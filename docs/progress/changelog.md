@@ -5,6 +5,10 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **ipcam deployed as a service.** The image runs `ipcam run` (API on 8000,
+  416 MB with OpenCV); compose restarts it and health-checks `/health`. The
+  example config and `.env` cover gateway, camera, plugins, heartbeat and
+  API token. Verified in a container against the real camera.
 - **M2 unit tests.** All M2 modules tested (347 tests, 99.8 % coverage),
   including the API's OpenAPI/Swagger contract and a real FFmpeg round trip.
   Found and fixed a bug: the first inactivity alert of a morning could come
