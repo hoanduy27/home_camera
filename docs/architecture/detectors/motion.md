@@ -1,13 +1,20 @@
 # `motion`
 
-!!! info "Status"
-    **Built (M2)** inside the camera worker; becomes the `motion` detector in
-    M2.5, providing `MOTION`. The algorithm and its defaults don't change.
+!!! info "Status: built (M2, detector since M2.5)"
+    Provides `MOTION`. Moved out of the camera worker in M2.5; the algorithm
+    and its defaults didn't change.
+
+```yaml
+detectors:
+  motion: {threshold: 25, min_area: 0.002, width: 320, blur: 5, learning_rate: 0.05}
+```
 
 Each frame is downscaled (default width 320), converted to grey, blurred and
 compared with a slowly adapting running-average background. The changed
 fraction of pixels is `MOTION.ratio`; at or above `min_area` (default 0.2 %)
-the frame counts as moving (`MOTION.moving`). The background absorbs gradual light changes.
+the frame counts as moving (`MOTION.moving`). `MOTION.mask_bbox` is the
+bounding box of all changed pixels in frame coordinates (`None` when nothing
+changed). The background absorbs gradual light changes.
 Plugins debounce further with *sustained motion*: movement must last a few
 seconds, and still frames shorter than a gap tolerance (2 s) don't restart
 the count.

@@ -12,7 +12,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 | M0 | Scaffolding: uv, strict ruff, pytest + coverage, Taskfile, betterleaks scan, Zensical docs, CLAUDE.md | ✅ | `task check` green |
 | M1 | Core + alert path: registry, events (`ipcam.event/v1`), config, dispatcher, notifiers, `test-notify` | ✅ test alert received via ntfy (2026-11-29) | A test alert reaches a phone |
 | M2 | Pipeline: gateways (MediaMTX), sources, camera workers, motion / first activity, inactivity, heartbeat, REST API (FastAPI + Swagger) | ✅ live alerts received via ntfy (2026-11-30) | Live camera produces "they're up" and inactivity alerts |
-| M2.5 | Contributor toolkit: detector stage (motion as first detector), plugin `requires`, `ipcam.sdk`, `ipcam.testing` contract tests, `ipcam new`, example external package ([D-015](../architecture/decisions.md#d-015)) | ⏳ next | Live alerts unchanged on the real camera after the refactor; example package discovered and tested in CI |
+| M2.5 | Contributor toolkit: detector stage (motion as first detector), plugin `requires`, `ipcam.sdk`, `ipcam.testing` contract tests, `ipcam new`, example external package ([D-015](../architecture/decisions.md#d-015)) | 🚧 detector stage done | Live alerts unchanged on the real camera after the refactor; example package discovered and tested in CI |
 | M3 | Fall detection: `yolo_pose` + `tracker` detectors, `FallAnalyzer` / `fall_detection` plugin, `ipcam replay` with labelled clips | ⏳ | Unit tests + staged falls detected on replay and live, with false alarms counted on normal-activity clips |
 | M4 | Deployment: compose (MediaMTX, ipcam, HA, optional Frigate), host hardening, Tailscale + HA setup docs | 🚧 compose + image done | Running 24/7 on the server |
 | M5 | HA side: actionable alerts, escalation, privacy mode, dashboard | ⏳ | Family onboarded |
@@ -36,13 +36,13 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 
 ## M2.5 checklist
 
-- [ ] `detectors` registry + `Detector` base with `provides` / `requires`;
+- [x] `detectors` registry + `Detector` base with `provides` / `requires`;
   dependency ordering and startup validation per camera
-- [ ] Typed annotations (`Key[T]`) on an immutable `Frame`; `MOTION` replaces
+- [x] Typed annotations (`Key[T]`) on an immutable `Frame`; `MOTION` replaces
   `frame.motion` / `frame.moving`
-- [ ] `motion` detector (moved from the core, same algorithm and defaults);
+- [x] `motion` detector (moved from the core, same algorithm and defaults);
   `detectors:` in camera config; old `motion:` key fails with a migration hint
-- [ ] Plugins declare `requires`; `first_activity` / `inactivity` ported
+- [x] Plugins declare `requires`; `first_activity` / `inactivity` ported
 - [ ] `ipcam.sdk` public API (`SustainedSignal`, `DailyWindow` made public)
 - [ ] `ipcam.testing`: fakes + contract tests for gateways, sources,
   detectors, plugins, notifiers; built-ins pass them

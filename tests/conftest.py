@@ -5,6 +5,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from ipcam.annotations import MOTION, Motion
 from ipcam.events import Event, Severity
 from ipcam.frames import Frame
 from ipcam.notifiers import NotificationError, Notifier
@@ -78,17 +79,21 @@ T0 = datetime(2026, 11, 29, 8, 0, tzinfo=UTC)
 def make_frame(
     mono: float = 0.0,
     *,
-    moving: bool = False,
+    moving: bool | None = False,
     camera: str = "livingroom",
     time: datetime | None = None,
     image: np.ndarray | None = None,
 ) -> Frame:
-    """A frame at monotonic second *mono*; wall time defaults to T0 + mono."""
+    """A frame at monotonic second *mono*; wall time defaults to T0 + mono.
+
+    ``moving`` attaches a ``MOTION`` annotation; ``None`` leaves the frame
+    unannotated, as a source delivers it.
+    """
+    annotations = {} if moving is None else {MOTION: Motion(ratio=float(moving), moving=moving)}
     return Frame(
         camera=camera,
         image=image if image is not None else np.zeros(FRAME_SHAPE, np.uint8),
         time=time or T0 + timedelta(seconds=mono),
         monotonic=mono,
-        motion=1.0 if moving else 0.0,
-        moving=moving,
+        annotations=annotations,
     )

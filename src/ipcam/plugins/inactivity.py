@@ -1,5 +1,6 @@
 """``inactivity``: alert when nobody has moved for a while during active hours."""
 
+from ipcam.annotations import MOTION
 from ipcam.events import Event, Severity
 from ipcam.frames import Frame
 from ipcam.plugins._motion import SustainedMotion
@@ -18,6 +19,8 @@ class Inactivity(Plugin):
     - After an alert, the first sustained motion emits ``inactivity.cleared``.
     - With *repeat_minutes*, the alert repeats while inactivity continues.
     """
+
+    requires = (MOTION,)
 
     def __init__(  # noqa: PLR0913 - keyword-only options from config
         self,

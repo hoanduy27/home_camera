@@ -4,11 +4,13 @@ import numpy as np
 import pytest
 
 from conftest import make_event, make_frame
+from ipcam.annotations import MOTION
+from ipcam.detectors import DetectorContext
+from ipcam.detectors.motion import MotionDetector
 from ipcam.dispatcher import DispatchResult
 from ipcam.events import Event, Severity
 from ipcam.frames import Frame
-from ipcam.motion import MotionDetector
-from ipcam.pipeline import CameraStatus, CameraWorker, EventLog
+from ipcam.pipeline import CameraStatus, CameraWorker, DetectorStage, EventLog
 from ipcam.plugins import Plugin, PluginContext
 from ipcam.sources import FrameSource, SourceError
 
@@ -61,7 +63,7 @@ class RecordingPlugin(Plugin):
 
     def process(self, frame: Frame) -> list[Event]:
         self.frames.append(frame)
-        if self.emit_on_motion and frame.moving:
+        if self.emit_on_motion and frame[MOTION].moving:
             return [self.event(frame, "test.motion", Severity.INFO, "moved", snapshot=False)]
         return []
 
@@ -79,7 +81,13 @@ def ok_result(event: Event) -> DispatchResult:
     return DispatchResult(event=event, delivered=("log",))
 
 
-def worker(*, sources=(), plugins=(), dispatch=ok_result, on_event=None, **kwargs) -> CameraWorker:
+def motion_stage() -> DetectorStage:
+    return DetectorStage([MotionDetector(DetectorContext("cam", "Cam", "motion"))])
+
+
+def worker(
+    *, sources=(), plugins=(), dispatch=ok_result, on_event=None, detectors=None, **kwargs
+) -> CameraWorker:
     queue = list(sources)
 
     def open_source() -> FrameSource:
@@ -92,7 +100,7 @@ def worker(*, sources=(), plugins=(), dispatch=ok_result, on_event=None, **kwarg
         CameraStatus(camera="cam", name="Cam", plugins=[p.context.name for p in plugins]),
         open_source=open_source,
         plugins=plugins,
-        motion=MotionDetector(),
+        detectors=detectors if detectors is not None else motion_stage(),
         dispatch=dispatch,
         on_event=on_event,
         **kwargs,
@@ -100,13 +108,13 @@ def worker(*, sources=(), plugins=(), dispatch=ok_result, on_event=None, **kwarg
 
 
 def still(mono: float) -> Frame:
-    return make_frame(mono, image=np.full((120, 160, 3), 30, np.uint8))
+    return make_frame(mono, moving=None, image=np.full((120, 160, 3), 30, np.uint8))
 
 
 def person(mono: float) -> Frame:
     image = np.full((120, 160, 3), 30, np.uint8)
     image[20:100, 40:80] = 220
-    return make_frame(mono, image=image)
+    return make_frame(mono, moving=None, image=image)
 
 
 # ---------------------------------------------------------------- status / event log
@@ -162,8 +170,8 @@ def test_analyze_attaches_motion_and_updates_status():
     assert w.latest_frame() is None
     w.analyze(still(0))
     w.analyze(person(1))
-    assert [f.moving for f in plugin.frames] == [False, True]
-    assert plugin.frames[1].motion > 0.05
+    assert [f[MOTION].moving for f in plugin.frames] == [False, True]
+    assert plugin.frames[1][MOTION].ratio > 0.05
     assert w.latest_frame() is plugin.frames[1]
     assert w.status.last_motion_time == plugin.frames[1].time
     assert w.status.last_frame_time == plugin.frames[1].time

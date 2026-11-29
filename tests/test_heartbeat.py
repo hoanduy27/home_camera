@@ -33,9 +33,16 @@ class Pings:
         return httpx.Client(transport=httpx.MockTransport(self))
 
 
-def cam(name: str, last_frame: float | None, error: str | None = None) -> CameraStatus:
+def cam(
+    name: str, last_frame: float | None, error: str | None = None, failing_since=None
+) -> CameraStatus:
     return CameraStatus(
-        camera=name, name=name, plugins=[], last_frame_monotonic=last_frame, last_error=error
+        camera=name,
+        name=name,
+        plugins=[],
+        last_frame_monotonic=last_frame,
+        last_error=error,
+        failing_since_monotonic=failing_since,
     )
 
 
@@ -147,3 +154,41 @@ def test_stop_keeps_injected_client_open():
 
 def test_stop_before_start_is_safe():
     Heartbeat(url=PING_URL, statuses=list).stop()
+
+
+def test_persistently_failing_analysis_is_unhealthy():
+    clock = Clock()
+    error = "detector motion: RuntimeError: boom"
+    hb = heartbeat(
+        [cam("a", 1000, error, failing_since=939), cam("b", 1000, error, failing_since=941)],
+        Pings(),
+        clock,
+    )
+    healthy, message = hb.check()
+    assert not healthy
+    assert message == f"camera a: analysis failing for 61s: {error}"  # b: only 59 s so far
+
+
+def test_stale_and_failing_cameras_are_both_reported():
+    hb = heartbeat(
+        [cam("a", 900), cam("b", 1000, "plugin x: ValueError: bad", failing_since=0)],
+        Pings(),
+        Clock(),
+    )
+    _, message = hb.check()
+    assert message == (
+        "stale cameras: a (last frame: 100s ago; no error); "
+        "camera b: analysis failing for 1000s: plugin x: ValueError: bad"
+    )
+
+
+def test_failing_analysis_reports_fail_after_grace():
+    pings, clock = Pings(), Clock()
+    status = cam("a", 1000, "detector motion: RuntimeError: boom", failing_since=900)
+    hb = heartbeat([status], pings, clock)
+    assert not hb.beat()  # grace period
+    after_grace(clock)
+    status.last_frame_monotonic = clock.now
+    assert hb.beat()
+    assert str(pings.requests[0].url) == PING_URL + "/fail"
+    assert b"camera a: analysis failing for 161s" in pings.requests[0].content

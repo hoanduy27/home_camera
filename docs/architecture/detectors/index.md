@@ -1,10 +1,12 @@
 # Detectors
 
-!!! info "Status: planned (M2.5)"
-    Today motion detection is built into the camera worker and `Frame`
-    (`frame.motion`, `frame.moving`). M2.5 replaces that with the detector
-    stage below, and motion becomes its first detector
-    ([D-015](../decisions.md#d-015)).
+!!! info "Status"
+    **Built (M2.5):** the detector stage, typed annotations on an immutable
+    `Frame`, startup wiring checks, and `motion` as the first detector
+    ([D-015](../decisions.md#d-015)). The public import path `ipcam.sdk`
+    arrives with the SDK (M2.5b); until then the same names live in
+    `ipcam.frames`, `ipcam.annotations` and `ipcam.detectors`.
+    **Planned (M3):** pose detectors and `tracker`.
 
 Detectors turn pixels into **facts about the frame**: how much changed, where
 people are, their keypoints, which person is which across frames, how things
@@ -92,7 +94,7 @@ class MotionDetector(Detector):
 | `detect(frame)` | Returns exactly the keys in `provides`. A missing or extra key is a bug reported by the stage and caught by the contract tests. |
 | Options | Explicit keyword arguments filled from config, as for every component. |
 | `reset()` | Clears internal state after a stream reconnect (backgrounds, tracks). |
-| Failure | A detector that raises is logged. Its keys are absent for that frame, so plugins that require them skip the frame, and the camera keeps running. Repeated failures appear in `/cameras` as `last_error`. |
+| Failure | A detector that raises (or returns other keys or types than it declared) is logged once per distinct error. Its keys are absent for that frame, so detectors and plugins that require them skip the frame, and the camera keeps running. While it keeps failing, `/cameras` shows `last_error: "detector <name>: <error>"`; the first healthy frame clears it and logs a recovery. If any detector or plugin fails on every analysed frame for longer than `heartbeat.max_frame_age_s`, the heartbeat reports `/fail` and `/health` is `degraded`, because the camera's alerts can no longer fire. |
 | Purity | Heavy runtimes (OpenVINO, PyTorch) are imported **inside** the detector module, never by the core, and live in optional extras. |
 
 ## Configuration
@@ -116,6 +118,15 @@ cameras:
 a plugin whose keys no configured detector provides, startup fails with a
 message naming the missing key and the detectors that provide it. Nothing is
 added implicitly.
+
+Startup also fails, naming the camera, when a detector provides nothing,
+two detectors provide the same key, a detector requires a key nobody
+provides, or detectors require each other (a cycle). Independent detectors
+run in the order they're configured.
+
+The camera-level `motion:` key of M2 is rejected with a message showing
+how to move its options under `detectors:` (pre-release, so there is no
+silent fallback).
 
 ## Built-in detectors
 

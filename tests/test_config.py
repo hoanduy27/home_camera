@@ -153,13 +153,20 @@ def m2(**sections):
 def test_camera_defaults_and_options():
     config = m2(
         gateway={"type": "mediamtx", "username": "r"},
-        cameras={"livingroom": {"plugins": {"inactivity": {"minutes": 20}}}},
+        cameras={
+            "livingroom": {
+                "detectors": {"motion": {"threshold": 30}, "fast": {"type": "motion"}},
+                "plugins": {"inactivity": {"minutes": 20}},
+            }
+        },
     )
     cam = config.cameras["livingroom"]
     assert (cam.name, cam.enabled, cam.analysis_fps) == (None, True, 2.0)
     assert cam.source.type == "opencv"
     assert cam.source.url is None
-    assert cam.motion.threshold == 25
+    assert cam.detectors["motion"].options == {"threshold": 30}
+    assert cam.detectors["fast"].type == "motion"
+    assert cam.detectors["fast"].enabled
     assert cam.plugins["inactivity"].type is None
     assert cam.plugins["inactivity"].options == {"minutes": 20}
     assert config.gateway.options == {"username": "r"}
@@ -172,8 +179,7 @@ def test_camera_defaults_and_options():
         ({"cameras": {"living_room": {"source": {"url": "x"}}}}, "cameras.living_room"),
         ({"cameras": {"cam": {}}}, "needs source.url or a top-level gateway"),
         ({"cameras": {"cam": {"source": {"url": "x"}, "analysis_fps": 0}}}, "analysis_fps"),
-        ({"cameras": {"cam": {"source": {"url": "x"}, "motion": {"threshold": 256}}}}, "threshold"),
-        ({"cameras": {"cam": {"source": {"url": "x"}, "motion": {"width": 8}}}}, "width"),
+        ({"cameras": {"cam": {"source": {"url": "x"}, "detectors": {"Bad": {}}}}}, "detectors.Bad"),
         ({"api": {}}, "api.token is required"),
         ({"api": {"token": "short"}}, "api.token"),
         ({"api": {"token": "x" * 16, "port": 70000}}, "api.port"),
@@ -200,3 +206,12 @@ def test_timezone_and_api_token():
     config = m2(timezone="Asia/Bangkok", api={"token": "t" * 16, "port": 9000})
     assert str(config.tz) == "Asia/Bangkok"
     assert config.api.port == 9000
+
+
+def test_old_motion_key_fails_with_a_migration_hint():
+    with pytest.raises(ConfigError) as info:
+        m2(cameras={"cam": {"source": {"url": "x"}, "motion": {"threshold": 25}}})
+    message = str(info.value)
+    assert "cameras.cam" in message
+    assert "replaced by the `motion` detector" in message
+    assert "detectors: {motion: {threshold: 25" in message

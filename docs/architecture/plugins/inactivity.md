@@ -13,6 +13,8 @@ and emits `inactivity.alert` (warning) after `minutes` (default 30):
 - optional `repeat_minutes` repeats the alert while inactivity continues.
 
 ```yaml
+detectors:
+  motion: {}
 plugins:
   inactivity: {minutes: 30, active_hours: "07:00-22:00"}
 ```

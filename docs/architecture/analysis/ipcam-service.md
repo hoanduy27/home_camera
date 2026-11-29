@@ -3,9 +3,9 @@
 !!! info "Status"
     **Built:** registries, events, config, dispatcher, notifiers (M1);
     gateways, sources, motion detection, `first_activity` and `inactivity`
-    plugins, camera workers, heartbeat, REST API (M2). **M2.5:** detector
-    stage, `ipcam.sdk`, `ipcam.testing`, `ipcam new`
-    ([D-015](../decisions.md#d-015)). **Planned:** `yolo_pose`, `tracker`,
+    plugins, camera workers, heartbeat, REST API (M2); detector stage with
+    `motion` as a detector (M2.5). **In progress (M2.5):** `ipcam.sdk`,
+    `ipcam.testing`, `ipcam new` ([D-015](../decisions.md#d-015)). **Planned:** `yolo_pose`, `tracker`,
     `fall_detection`, `replay` (M3); privacy mode (M5).
 
 The Python service in this repo. One process, one worker thread per camera.
@@ -16,10 +16,11 @@ The Python service in this repo. One process, one worker thread per camera.
 src/ipcam/
 ├── registry.py      # generic Registry[T]: @register, package scan, lazy entry points
 ├── events.py        # Severity, Event (ipcam.event/v1)
-├── frames.py        # Frame: image + capture time + annotations (M2.5; today: motion fields)
+├── frames.py        # Key[T]; immutable Frame: image + capture time + typed annotations
+├── annotations.py   # standard vocabulary: MOTION (PEOPLE, TRACKS in M3)
 ├── config.py        # YAML + ${VAR:-default} expansion + pydantic validation
 ├── dispatcher.py    # severity routes, cooldowns, retries, parallel delivery
-├── pipeline.py      # CameraWorker per camera, CameraStatus, EventLog
+├── pipeline.py      # DetectorStage (ordering, wiring checks), CameraWorker, CameraStatus, EventLog
 ├── heartbeat.py     # Healthchecks ping / fail
 ├── runtime.py       # builds and runs everything from the config
 ├── api.py           # FastAPI app (Swagger at /docs)
@@ -30,7 +31,7 @@ src/ipcam/
 ├── testing/         # M2.5: fakes + contract tests for contributors
 ├── gateways/        # mediamtx, static (go2rtc later)
 ├── sources/         # opencv (RTSP/HTTP/file)
-├── detectors/       # M2.5: motion (moved from motion.py); M3: yolo_pose, tracker
+├── detectors/       # motion; M3: yolo_pose, rtmo_pose, tracker
 ├── plugins/         # first_activity, inactivity; M3: fall_detection
 └── notifiers/       # log, ntfy, homeassistant, telegram
 ```
@@ -82,12 +83,14 @@ timezone) as their first positional argument. How to write one:
    it calls `reset()` on every detector.
 3. **[Detectors](../detectors/index.md)**: run once per analysed frame,
    in dependency order, and add typed annotations (`MOTION`, `PEOPLE`,
-   `TRACKS`, …) to the frame. *(M2.5; today the worker runs the motion
-   detector directly and sets `frame.motion` / `frame.moving`.)*
+   `TRACKS`, …) to the frame.
 4. **[Plugins](../plugins/index.md)**: read the annotations they declared
    in `requires`, and return zero or more `Event`s, usually with the frame
    attached as a JPEG snapshot. A crashing detector or plugin is logged and
-   skipped; it never stops the camera.
+   skipped; it never stops the camera. If something fails on every frame,
+   the camera's status records since when, and the heartbeat and `/health`
+   report it once that lasts longer than `max_frame_age_s` (failing loudly,
+   since its alerts can't fire).
 5. **Dispatcher** — keyed by `(camera, plugin, event type)`: cooldown,
    minimum-severity per notifier, retries with backoff, JPEG snapshot attached.
 6. **Notifiers** — deliver. URLs containing tokens are never logged.
@@ -106,8 +109,8 @@ an OpenAPI schema at `/openapi.json` and **Swagger UI at `/docs`** (use the
 
 | Method & path | Auth | Purpose |
 |---|---|---|
-| `GET /health` | public | `ok`/`degraded` plus per-camera `connected` and frame age (Docker health check) |
-| `GET /cameras` | token | Cameras with live state: gateway readiness, frames analysed, last frame and motion, last error, reconnects, plugins |
+| `GET /health` | public | `ok`/`degraded` plus per-camera `connected`, frame age and `analysis_failing_s` (Docker health check). `degraded` if a camera is disconnected or its analysis has been failing for longer than `heartbeat.max_frame_age_s` |
+| `GET /cameras` | token | Cameras with live state: gateway readiness, frames analysed, last frame and motion, last error (stream or failing detector), reconnects, detectors, plugins |
 | `GET /cameras/{id}/snapshot` | token | Latest analysed frame as JPEG (`503` until the first frame) |
 | `GET /events?limit=&camera=` | token | Recent events (`ipcam.event/v1`) with delivery outcome, newest first |
 | `POST /notify/test` | token | Same as `ipcam test-notify`; optional `severity`, `notifiers`, `snapshot` |
@@ -127,6 +130,7 @@ Every `interval_s` (60 s), ipcam reports to a Healthchecks.io-style ping URL
 |---|---|
 | every camera analysed a frame within `max_frame_age_s` (120 s) | `POST <url>` — healthy |
 | any camera stale | `POST <url>/fail` with the stale cameras and their last error — **immediate** alert |
+| any camera's analysis failing — a detector or plugin raised on every analysed frame for longer than `max_frame_age_s` | `POST <url>/fail` with `camera X: analysis failing for Ns: <last_error>` — **immediate** alert, because its alerts can no longer fire |
 | ipcam, server, power or internet down | nothing — the service alerts after its grace period |
 
 During the first `max_frame_age_s` after start, failures are not reported so
@@ -148,7 +152,7 @@ cameras:
   livingroom:                      # id = gateway path: lowercase, digits, hyphens
     name: Living room
     analysis_fps: 2
-    detectors:                     # M2.5 (today: `motion:` at camera level)
+    detectors:                     # run in dependency order
       motion: {threshold: 25, min_area: 0.002}
     plugins:
       first_activity: {window: "05:00-12:00"}

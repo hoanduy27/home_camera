@@ -3,7 +3,8 @@
 !!! info "Status"
     **Built (M2):** [`first_activity`](first-activity.md),
     [`inactivity`](inactivity.md). **M2.5:** `requires`, public SDK helpers,
-    contract tests. **Planned (M3):** [`fall_detection`](fall-detection.md).
+    contract tests (`requires` built; SDK and contract tests in progress).
+    **Planned (M3):** [`fall_detection`](fall-detection.md).
 
 Plugins are where analysis happens. Each plugin instance watches the frames of
 one camera and emits events (`ipcam.event/v1`). Everything around them —
@@ -15,7 +16,7 @@ decoding, throttling, reconnecting, cooldowns, delivery — is done by the
 | Part | What it is |
 |---|---|
 | `Plugin.process(frame) -> list[Event]` | Called for every analysed frame (`analysis_fps`) after the detectors; returns zero or more events |
-| `requires` | Class-level tuple of annotation keys the plugin reads, checked at startup (M2.5) |
+| `requires` | Class-level tuple of annotation keys the plugin reads, checked at startup; a frame on which a needed detector failed is not passed to `process` (M2.5) |
 | `PluginContext` | First constructor argument: camera id and name, instance name, household timezone |
 | Options | Explicit keyword arguments filled from the camera's `plugins:` config, so typos fail at startup |
 | Registration | `@plugins.register("name")` in a module of `ipcam.plugins`, or the `ipcam.plugins` entry point for third-party packages ([Contributing](../../contributing/index.md)) |

@@ -1,4 +1,4 @@
-"""Per-camera worker threads: read frames, detect motion, run plugins, dispatch."""
+"""Per-camera worker threads: read frames, run detectors and plugins, dispatch."""
 
 import logging
 import threading
@@ -9,16 +9,132 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from ipcam.annotations import MOTION
+from ipcam.detectors import Detector
 from ipcam.dispatcher import DispatchResult
 from ipcam.events import Event
-from ipcam.frames import Frame
-from ipcam.motion import MotionDetector
+from ipcam.frames import Annotations, Frame, Key
 from ipcam.plugins import Plugin
 from ipcam.sources import FrameSource, SourceError
 
 logger = logging.getLogger(__name__)
 
 READ_TIMEOUT_S = 1.0
+
+
+class WiringError(ValueError):
+    """A camera's detectors and plugins don't fit together (checked at startup)."""
+
+
+def _names(keys: Sequence[Key[Any]]) -> str:
+    return ", ".join(repr(k.name) for k in keys)
+
+
+class DetectorStage:
+    """A camera's detectors in dependency order; adds their annotations to frames.
+
+    Built once at startup: :meth:`__init__` rejects detectors that provide
+    nothing, two detectors providing the same key, requirements no detector
+    provides, and cycles. At run time a detector that raises, or returns
+    other keys than it declared, is logged and its keys are absent for that
+    frame; detectors that need them are skipped, and the camera keeps running.
+    """
+
+    def __init__(self, detectors: Sequence[Detector]) -> None:
+        """Order *detectors* (by instance name in messages) so requirements come first.
+
+        Raises:
+            WiringError: If the detectors cannot be ordered (see class docstring).
+        """
+        providers: dict[Key[Any], Detector] = {}
+        for det in detectors:
+            if not det.provides:
+                msg = f"detector {det.context.name!r} provides nothing"
+                raise WiringError(msg)
+            for key in det.provides:
+                other = providers.setdefault(key, det)
+                if other is not det:
+                    msg = (
+                        f"detectors {other.context.name!r} and {det.context.name!r} "
+                        f"both provide {key.name!r}"
+                    )
+                    raise WiringError(msg)
+        for det in detectors:
+            missing = [k for k in det.requires if k not in providers]
+            if missing:
+                msg = (
+                    f"detector {det.context.name!r} requires {_names(missing)}, "
+                    "which no configured detector provides"
+                )
+                raise WiringError(msg)
+        self.detectors = _topological(detectors, providers)
+        self.provides: frozenset[Key[Any]] = frozenset(providers)
+        self._failing: dict[str, str] = {}
+
+    def run(self, frame: Frame) -> tuple[Frame, list[str]]:
+        """Return *frame* with every detector's annotations, plus this frame's errors."""
+        errors: list[str] = []
+        for det in self.detectors:
+            if not all(k in frame for k in det.requires):
+                continue  # an upstream detector failed; it was reported already
+            values = self._detect(det, frame)
+            if values is None:
+                errors.append(self._failing[det.context.name])
+                continue
+            frame = frame.with_annotations(values)
+        return frame, errors
+
+    def _detect(self, det: Detector, frame: Frame) -> Annotations | None:
+        name = det.context.name
+        try:
+            values = det.detect(frame)
+            _check_result(det, values)
+        except Exception as exc:
+            error = f"detector {name}: {type(exc).__name__}: {exc}"
+            if self._failing.get(name) != error:
+                logger.exception("camera %s: %s", det.context.camera, error)
+            self._failing[name] = error
+            return None
+        if self._failing.pop(name, None) is not None:
+            logger.info("camera %s: detector %s recovered", det.context.camera, name)
+        return values
+
+    def reset(self) -> None:
+        """Reset every detector (after a reconnect)."""
+        for det in self.detectors:
+            det.reset()
+
+
+def _check_result(det: Detector, values: Annotations) -> None:
+    """Raise if *values* doesn't hold exactly ``det.provides`` with the right types."""
+    declared = set(det.provides)
+    if set(values) != declared:
+        missing = [k for k in det.provides if k not in values]
+        extra = [k for k in values if k not in declared]
+        msg = f"returned wrong keys (missing: {_names(missing)}; undeclared: {_names(extra)})"
+        raise WiringError(msg)
+    for key, value in values.items():
+        key.check(value)
+
+
+def _topological(
+    detectors: Sequence[Detector], providers: dict[Key[Any], Detector]
+) -> tuple[Detector, ...]:
+    """Kahn's algorithm, keeping the configured order among independent detectors."""
+    pending = list(detectors)
+    done: list[Detector] = []
+    while pending:
+        ready = next(
+            (d for d in pending if all(providers[k] in done for k in d.requires)),
+            None,
+        )
+        if ready is None:
+            names = ", ".join(repr(d.context.name) for d in pending)
+            msg = f"detectors {names} require each other (cycle)"
+            raise WiringError(msg)
+        pending.remove(ready)
+        done.append(ready)
+    return tuple(done)
 
 
 @dataclass
@@ -28,6 +144,7 @@ class CameraStatus:
     camera: str
     name: str
     plugins: list[str]
+    detectors: list[str] = field(default_factory=list)
     connected: bool = False
     frames_analyzed: int = 0
     last_frame_time: datetime | None = None
@@ -35,12 +152,20 @@ class CameraStatus:
     last_motion_time: datetime | None = None
     last_error: str | None = None
     reconnects: int = 0
+    failing_since_monotonic: float | None = None
+    """When analysis (a detector or plugin) started failing on every frame; ``None`` if healthy."""
 
     def frame_age(self, now_monotonic: float) -> float | None:
         """Seconds since the last analysed frame, or ``None`` if none yet."""
         if self.last_frame_monotonic is None:
             return None
         return max(0.0, now_monotonic - self.last_frame_monotonic)
+
+    def failing_for(self, now_monotonic: float) -> float | None:
+        """Seconds analysis has failed on every frame, or ``None`` if the last frame was clean."""
+        if self.failing_since_monotonic is None:
+            return None
+        return max(0.0, now_monotonic - self.failing_since_monotonic)
 
 
 @dataclass
@@ -89,8 +214,10 @@ class EventLog:
 class CameraWorker:
     """Runs one camera: (re)connect, throttle to ``analysis_fps``, analyse, dispatch.
 
-    A crashing plugin is logged and skipped for that frame; it never stops the
-    camera. Lost streams reconnect with exponential backoff.
+    A crashing detector or plugin is logged and skipped for that frame; it
+    never stops the camera, but while every analysed frame has a failure the
+    status records since when (``failing_since_monotonic``), so the heartbeat
+    and ``/health`` report it. Lost streams reconnect with exponential backoff.
     """
 
     def __init__(  # noqa: PLR0913 - wiring
@@ -99,12 +226,13 @@ class CameraWorker:
         *,
         open_source: Callable[[], FrameSource],
         plugins: Sequence[Plugin],
-        motion: MotionDetector,
+        detectors: DetectorStage,
         dispatch: Callable[[Event], DispatchResult],
         on_event: Callable[[Event, DispatchResult], None] | None = None,
         analysis_fps: float = 2.0,
         backoff_initial_s: float = 1.0,
         backoff_max_s: float = 60.0,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """Wire a worker; nothing runs until :meth:`start`."""
         if analysis_fps <= 0:
@@ -113,7 +241,9 @@ class CameraWorker:
         self.status = status
         self._open_source = open_source
         self._plugins = list(plugins)
-        self._motion = motion
+        self._detectors = detectors
+        self._monotonic = monotonic
+        self._analysis_error: str | None = None
         self._dispatch = dispatch
         self._on_event = on_event
         self._interval = 1.0 / analysis_fps
@@ -164,7 +294,7 @@ class CameraWorker:
             try:
                 self.status.connected = True
                 self.status.last_error = None
-                self._motion.reset()
+                self._detectors.reset()
                 while not self._stop.is_set():
                     frame = source.read(READ_TIMEOUT_S)
                     if frame is not None and self.analyze(frame):
@@ -192,26 +322,46 @@ class CameraWorker:
         ):
             return False
         self._last_analyzed = frame.monotonic
-        ratio = self._motion.update(frame.image)
-        frame = frame.with_motion(ratio, moving=self._motion.is_moving(ratio))
+        frame, errors = self._detectors.run(frame)
         with self._latest_lock:
             self._latest = frame
         status = self.status
         status.frames_analyzed += 1
         status.last_frame_time = frame.time
-        status.last_frame_monotonic = time.monotonic()
-        if frame.moving:
+        status.last_frame_monotonic = self._monotonic()
+        motion = frame.get(MOTION)
+        if motion is not None and motion.moving:
             status.last_motion_time = frame.time
 
         for plugin in self._plugins:
+            if not all(k in frame for k in plugin.requires):
+                continue  # a detector it needs failed on this frame
             try:
                 events = plugin.process(frame)
-            except Exception:
+            except Exception as exc:
                 logger.exception("camera %s: plugin %s failed", status.camera, plugin.context.name)
+                errors.append(f"plugin {plugin.context.name}: {type(exc).__name__}: {exc}")
                 continue
             for event in events:
                 self._emit(event)
+        self._report_analysis_errors(errors, status.last_frame_monotonic)
         return True
+
+    def _report_analysis_errors(self, errors: list[str], now: float) -> None:
+        """Show analysis failures as ``last_error`` and track since when they last.
+
+        A clean frame clears both (``last_error`` only if it is still ours).
+        """
+        if errors:
+            self._analysis_error = self.status.last_error = "; ".join(errors)
+            if self.status.failing_since_monotonic is None:
+                self.status.failing_since_monotonic = now
+            return
+        self.status.failing_since_monotonic = None
+        if self._analysis_error is not None:
+            if self.status.last_error == self._analysis_error:
+                self.status.last_error = None
+            self._analysis_error = None
 
     def _emit(self, event: Event) -> None:
         try:

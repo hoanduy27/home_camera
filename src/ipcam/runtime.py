@@ -2,15 +2,17 @@
 
 import logging
 from collections.abc import Collection
+from typing import Any
 
 from ipcam.app import build_dispatcher
 from ipcam.config import CameraConfig, Config, ConfigError
+from ipcam.detectors import Detector, DetectorContext, detectors
 from ipcam.dispatcher import Dispatcher, DispatchResult
 from ipcam.events import Event
+from ipcam.frames import Key
 from ipcam.gateways import MediaGateway, gateways
 from ipcam.heartbeat import Heartbeat
-from ipcam.motion import MotionDetector
-from ipcam.pipeline import CameraStatus, CameraWorker, EventLog
+from ipcam.pipeline import CameraStatus, CameraWorker, DetectorStage, EventLog, WiringError
 from ipcam.plugins import Plugin, PluginContext, plugins
 from ipcam.registry import RegistryError
 from ipcam.sources import FrameSource, sources
@@ -75,6 +77,7 @@ class Runtime:
         def open_source() -> FrameSource:
             return sources.create(source_type, camera=cam_id, url=url, **source_options)
 
+        stage = self._build_detectors(cam_id, cam, name)
         built: list[Plugin] = []
         for instance, pcfg in cam.plugins.items():
             if not pcfg.enabled:
@@ -82,22 +85,49 @@ class Runtime:
             context = PluginContext(
                 camera=cam_id, camera_name=name, name=instance, tz=self.config.tz
             )
+            where = f"cameras.{cam_id}.plugins.{instance}"
             try:
-                built.append(plugins.create(pcfg.type or instance, context, **pcfg.options))
+                plugin = plugins.create(pcfg.type or instance, context, **pcfg.options)
             except (RegistryError, TypeError, ValueError) as exc:
-                msg = f"cameras.{cam_id}.plugins.{instance}: {exc}"
+                msg = f"{where}: {exc}"
                 raise ConfigError(msg) from None
+            missing = [k for k in plugin.requires if k not in stage.provides]
+            if missing:
+                raise ConfigError(_missing_message(where, missing))
+            built.append(plugin)
 
-        status = CameraStatus(camera=cam_id, name=name, plugins=[p.context.name for p in built])
+        status = CameraStatus(
+            camera=cam_id,
+            name=name,
+            plugins=[p.context.name for p in built],
+            detectors=[d.context.name for d in stage.detectors],
+        )
         return CameraWorker(
             status,
             open_source=open_source,
             plugins=built,
-            motion=MotionDetector(**cam.motion.model_dump()),
+            detectors=stage,
             dispatch=self.dispatcher.dispatch,
             on_event=self.events.add,
             analysis_fps=cam.analysis_fps,
         )
+
+    def _build_detectors(self, cam_id: str, cam: CameraConfig, name: str) -> DetectorStage:
+        built: list[Detector] = []
+        for instance, dcfg in cam.detectors.items():
+            if not dcfg.enabled:
+                continue
+            context = DetectorContext(camera=cam_id, camera_name=name, name=instance)
+            try:
+                built.append(detectors.create(dcfg.type or instance, context, **dcfg.options))
+            except (RegistryError, TypeError, ValueError) as exc:
+                msg = f"cameras.{cam_id}.detectors.{instance}: {exc}"
+                raise ConfigError(msg) from None
+        try:
+            return DetectorStage(built)
+        except WiringError as exc:
+            msg = f"cameras.{cam_id}.detectors: {exc}"
+            raise ConfigError(msg) from None
 
     # ------------------------------------------------------------------ queries
     def statuses(self) -> list[CameraStatus]:
@@ -139,3 +169,27 @@ class Runtime:
         if self.gateway is not None:
             self.gateway.close()
         self.dispatcher.close()
+
+
+def providers_of(key: Key[Any]) -> list[str]:
+    """Names of the available detector types that provide *key*."""
+    found = []
+    for name in detectors.names():
+        try:
+            factory = detectors.get(name)
+        except RegistryError:  # a broken third-party package; not a provider we can offer
+            continue
+        if key in getattr(factory, "provides", ()):
+            found.append(name)
+    return found
+
+
+def _missing_message(where: str, missing: list[Key[Any]]) -> str:
+    parts = []
+    for key in missing:
+        offer = ", ".join(providers_of(key)) or "none installed"
+        parts.append(f"{key.name!r} (provided by: {offer})")
+    return (
+        f"{where} requires {'; '.join(parts)}, but no detector configured for this camera "
+        "provides it; add one under the camera's `detectors:`"
+    )
