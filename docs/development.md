@@ -15,6 +15,7 @@ uv run task test             # pytest with coverage (fails under 90 %)
 uv run task secrets          # credential-leak scan of files git would commit
 uv run task secrets:history  # credential-leak scan of every commit
 uv run task docs:serve       # live docs preview
+uv run task docs:e2e         # browser tests of the docs (Mermaid viewer)
 uv run task check            # secrets + lint + test + docs build
 ```
 
@@ -50,7 +51,7 @@ other feature branches) and on pushes to `main` after merge:
 | Credential scan | betterleaks over committable files **and** full git history |
 | Lint | `ruff format --check`, `ruff check` |
 | Unit tests | pytest with the 90 % coverage gate, Python 3.12 and 3.13 |
-| Docs build | `zensical build` |
+| Docs build | `zensical build`, then browser tests of the built site (Playwright + Chromium) |
 
 ## Configuration for local runs
 
@@ -61,3 +62,23 @@ set -a; . ./.env; set +a
 uv run ipcam check-config
 uv run ipcam test-notify
 ```
+
+## Documentation diagrams
+
+Mermaid diagrams get a viewer (`docs/assets/javascripts/mermaid-viewer.js`
+and `docs/assets/stylesheets/mermaid-viewer.css`):
+
+| Action | Mouse / keyboard | Touch |
+|---|---|---|
+| Pan | drag, arrow keys | drag (in fullscreen) |
+| Zoom | toolbar, Ctrl/⌘ + scroll, `+` / `-` | pinch |
+| Reset | toolbar, double-click, `0` | double-tap |
+| Fullscreen | toolbar, `f`; `Esc` to leave | toolbar |
+
+Plain scrolling keeps scrolling the page; it zooms only in fullscreen.
+Zensical renders diagrams in a closed shadow root, so the viewer transforms
+the whole diagram element rather than the SVG. Browser tests live in
+`tests/e2e/` and run in CI after the docs build. Locally, install Chromium
+once with `uv run playwright install chromium` (or set
+`E2E_BROWSER_CHANNEL=chrome` to use an installed Chrome).
+

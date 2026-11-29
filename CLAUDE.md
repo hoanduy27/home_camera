@@ -37,7 +37,9 @@ hand or use pip.
   `sources/`, `pose/`, `plugins/`, `notifiers/`.
 - `tests/` — pytest, mirrors the package structure.
 - `docs/` — Zensical site (`zensical.toml`): `architecture/`, `progress/`,
-  `caveats.md`, `deployment.md`, `development.md`.
+  `caveats.md`, `deployment.md`, `development.md`; custom JS/CSS in
+  `docs/assets/` (registered via `extra_javascript`/`extra_css`). Any docs
+  JS gets browser tests in `tests/e2e/` (marker `e2e`, `uv run task docs:e2e`).
 - `Dockerfile`, `docker-compose.yml`, `deploy/` — container stack. Committed
   configs hold **no credentials**: secrets reach containers as env vars from
   `.env` (MediaMTX via `MTX_*`, Frigate via `FRIGATE_*`). Validate with

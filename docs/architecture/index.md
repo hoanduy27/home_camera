@@ -31,6 +31,10 @@ practice is described in [Example setup](example-setup.md).
 
 ## How the pieces work together
 
+!!! tip "Diagrams"
+    Hover a diagram for zoom and fullscreen controls; drag to pan,
+    Ctrl/⌘ + scroll or pinch to zoom, double-click to reset.
+
 ```mermaid
 flowchart LR
     subgraph cams["Camera side (any device)"]

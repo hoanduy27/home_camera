@@ -94,3 +94,8 @@ tasks:
   docs:build:
     desc: Build the docs site into ./site
     cmds: [uv run zensical build --clean]
+
+  docs:e2e:
+    desc: Browser tests of the docs site (needs `uv run playwright install chromium`, or E2E_BROWSER_CHANNEL=chrome)
+    cmds:
+      - "uv run pytest -m e2e {{.CLI_ARGS}}"

@@ -76,6 +76,10 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run task docs:build
+      - name: Install Chromium for browser tests
+        run: uv run playwright install --with-deps chromium
+      - name: Browser tests (Mermaid viewer)
+        run: uv run task docs:e2e
 
   docker:
     name: Docker build
