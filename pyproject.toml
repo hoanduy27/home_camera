@@ -29,6 +29,7 @@ build-backend = "uv_build"
 dev = [
     "flake8>=7.5.0",
     "go-task-bin>=3.54.0",
+    "httpx2>=2.16.2",
     "playwright>=1.65.2",
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",

@@ -1,6 +1,9 @@
 import io
 import logging
+import os
+import signal
 import textwrap
+import threading
 
 import pytest
 
@@ -143,3 +146,74 @@ def test_invalid_severity_argument(config_file, capsys):
     with pytest.raises(SystemExit):
         main(["-c", str(config_file), "test-notify", "--severity", "loud"])
     assert "invalid parse value" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- run command
+
+
+@pytest.fixture
+def run_config(tmp_path):
+    path = tmp_path / "run.yaml"
+    path.write_text(
+        "version: 1\n"
+        "notifiers:\n  log: {type: log}\n"
+        "api:\n  token: test-token-0123456789\n  port: 8123\n"
+    )
+    return path
+
+
+def test_check_config_lists_cameras(tmp_path):
+    path = tmp_path / "c.yaml"
+    path.write_text("version: 1\ncameras:\n  cam: {source: {url: x}}\n")
+    code, out, _ = run("-c", str(path), "check-config")
+    assert code == 0
+    assert "cameras: cam" in out
+
+
+def test_run_serves_api_then_stops_runtime(run_config, monkeypatch):
+    served = {}
+    monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: served.update(app=app, **kw))
+    stopped = []
+    monkeypatch.setattr(cli.Runtime, "stop", lambda self: stopped.append(True))
+    code, out, _ = run("-c", str(run_config), "run")
+    assert code == 0
+    assert "API on http://0.0.0.0:8123 (docs: /docs)" in out
+    assert served["port"] == 8123
+    assert served["log_config"] is None
+    assert served["access_log"] is False
+    assert served["app"].title == "ipcam"
+    assert stopped == [True]
+
+
+def test_run_without_api_waits_for_signal(tmp_path, monkeypatch):
+    path = tmp_path / "noapi.yaml"
+    path.write_text("version: 1\n")
+    waited = []
+    monkeypatch.setattr(cli, "_wait_for_signal", lambda: waited.append(True))
+    assert run("-c", str(path), "run")[0] == 0
+    assert waited == [True]
+
+
+def test_run_stops_runtime_even_if_server_fails(run_config, monkeypatch):
+    def boom(app, **kw):
+        msg = "port in use"
+        raise OSError(msg)
+
+    monkeypatch.setattr(cli.uvicorn, "run", boom)
+    stopped = []
+    monkeypatch.setattr(cli.Runtime, "stop", lambda self: stopped.append(True))
+    with pytest.raises(OSError, match="port in use"):
+        run("-c", str(run_config), "run")
+    assert stopped == [True]
+
+
+def test_wait_for_signal_returns_on_sigterm():
+    previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    timer = threading.Timer(0.05, os.kill, (os.getpid(), signal.SIGTERM))
+    try:
+        timer.start()
+        cli._wait_for_signal()  # returns once the handler sets the event
+    finally:
+        timer.cancel()
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
