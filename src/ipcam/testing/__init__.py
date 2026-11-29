@@ -22,6 +22,7 @@ from ipcam.testing.fakes import (
     RecordingNotifier,
     ScriptedSource,
     make_frame,
+    make_person,
     registered,
     sample_annotations,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "ScriptedSource",
     "SourceContract",
     "make_frame",
+    "make_person",
     "registered",
     "same",
     "sample_annotations",

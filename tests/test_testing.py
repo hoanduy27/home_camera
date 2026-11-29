@@ -25,7 +25,7 @@ from ipcam.sdk import (
     plugins,
     sources,
 )
-from ipcam.sdk.annotations import MOTION, Motion
+from ipcam.sdk.annotations import MOTION, Keypoint, Motion
 from ipcam.testing import same
 
 # ---------------------------------------------------------------- fakes
@@ -433,3 +433,14 @@ class NotMappingStatusDetector(GoodDetector):
 def test_detector_contract_checks_status(component):
     with pytest.raises(AssertionError, match="status"):
         run(testing.DetectorContract, component, detectors, "test_status_is_json")
+
+
+def test_make_person_poses():
+    standing = testing.make_person((0.0, 0.0, 40.0, 100.0))
+    lying = testing.make_person((0.0, 0.0, 100.0, 40.0), pose="lying")
+    nose, ankle = Keypoint.NOSE, Keypoint.LEFT_ANKLE
+    assert standing.keypoints[nose][1] < standing.keypoints[ankle][1]  # head above feet
+    assert lying.keypoints[nose][0] < lying.keypoints[ankle][0]  # head left of feet
+    assert abs(lying.keypoints[nose][1] - lying.keypoints[ankle][1]) < 10
+    with pytest.raises(ValueError, match="pose must be"):
+        testing.make_person((0.0, 0.0, 1.0, 1.0), pose="sitting")
