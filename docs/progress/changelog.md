@@ -5,6 +5,12 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **M2 in progress.** Gateways (`mediamtx`, `static`), OpenCV/FFmpeg source
+  with latest-frame grabbing (D-011), motion detector, `first_activity` and
+  `inactivity` plugins, camera workers with reconnect backoff, heartbeat with
+  active `/fail` reporting (D-012), REST API (FastAPI, Swagger at `/docs`,
+  bearer token) and `ipcam run`. Smoke-tested against the real camera; unit
+  tests for frames, motion and plugin helpers at 100 %.
 - **No magic values, enforced.** ruff `PLR2004` now covers strings and bytes
   too; flake8 runs wemake's `WPS432` for magic numbers anywhere; `task lint`
   fails if either is silenced with `noqa`. Existing limits named

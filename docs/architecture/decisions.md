@@ -111,3 +111,36 @@ substance — supersede it with a new one.
   dev/export tool or optional extra that users install themselves. A
   permissively licensed pose model (e.g. RTMPose) remains the fallback if
   that becomes a problem. Refines [D-001](#d-001).
+
+## D-011 — OpenCV (FFmpeg backend) for decoding and motion { #d-011 }
+
+- **Status:** accepted (2026-11-29)
+- **Context:** ipcam must decode RTSP from the gateway, detect motion and
+  encode JPEG snapshots, on a modest CPU.
+- **Decision:** `opencv-python-headless` for all three: its FFmpeg backend
+  reads RTSP over TCP (`OPENCV_FFMPEG_CAPTURE_OPTIONS`), and its image ops
+  cover the motion detector and JPEG encoding. A grabber thread keeps only
+  the latest frame so analysis never lags the live picture.
+- **Consequences:** a larger image (size recorded when the image is rebuilt); one dependency instead of
+  separate decoder (PyAV) and image (Pillow) libraries. Swappable through
+  the `sources` registry.
+
+## D-012 — Heartbeat reports failure actively { #d-012 }
+
+- **Status:** accepted (2026-11-29)
+- **Decision:** the heartbeat pings `<url>` while every camera delivers
+  frames and `<url>/fail` (with the reason) as soon as one goes stale,
+  instead of only going silent. Silence still covers ipcam, server, power and
+  internet failures. A startup grace period of `max_frame_age_s` avoids
+  false failures while cameras connect.
+- **Consequences:** a stopped camera alerts within minutes rather than after
+  the service's grace period; requires a Healthchecks.io-compatible service.
+
+## D-013 — No magic values, enforced by lint { #d-013 }
+
+- **Status:** accepted (2026-11-29)
+- **Decision:** ruff `PLR2004` flags literals of every type in comparisons;
+  flake8 runs wemake `WPS432` for magic numbers anywhere; `task lint` fails
+  if either is silenced with `noqa`. Tests are exempt.
+- **Consequences:** limits and thresholds are named, documented constants;
+  an extra linter (flake8 + wemake) runs only that one rule.
