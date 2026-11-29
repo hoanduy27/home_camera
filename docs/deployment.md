@@ -33,15 +33,15 @@ uv run task gateway:test           # end-to-end gateway check (see below)
 docker compose ps ipcam            # expect "(healthy)"
 ```
 
-ipcam's API is then at `http://<host>:8000`, with Swagger UI at
-`http://<host>:8000/docs` (click *Authorize* and paste `IPCAM_API_TOKEN`).
+ipcam's API is then at `http://<host>:8001`, with Swagger UI at
+`http://<host>:8001/docs` (click *Authorize* and paste `IPCAM_API_TOKEN`).
 For example:
 
 ```sh
-curl -s http://localhost:8000/health
-curl -s -H "Authorization: Bearer $IPCAM_API_TOKEN" http://localhost:8000/cameras
+curl -s http://localhost:8001/health
+curl -s -H "Authorization: Bearer $IPCAM_API_TOKEN" http://localhost:8001/cameras
 curl -s -H "Authorization: Bearer $IPCAM_API_TOKEN" -o snap.jpg \
-  http://localhost:8000/cameras/livingroom/snapshot
+  http://localhost:8001/cameras/livingroom/snapshot
 ```
 
 After editing `config.yaml`, apply it with `docker compose restart ipcam`.
@@ -130,7 +130,7 @@ for measured numbers from a phone camera.
 | 8889/tcp, 8189/udp | MediaMTX WebRTC / WHIP | LAN / tailnet (authenticated) |
 | 8890/udp | MediaMTX SRT | LAN / tailnet (authenticated) |
 | 9997/tcp | MediaMTX control API | host-local only |
-| 8000/tcp | ipcam REST API + Swagger UI (`/health` public, rest token-protected) | LAN / tailnet |
+| 8001/tcp | ipcam REST API + Swagger UI (`/health` public, rest token-protected) | LAN / tailnet |
 | 8123/tcp | Home Assistant | LAN / tailnet |
 | 8971/tcp | Frigate UI (profile `nvr`) | LAN / tailnet |
 

@@ -79,9 +79,9 @@ heartbeat:
   interval_s: 60
   max_frame_age_s: 120
 
-# REST API with Swagger UI at http://<host>:8000/docs. Everything except
+# REST API with Swagger UI at http://<host>:8001/docs. Everything except
 # /health needs "Authorization: Bearer <token>".
 api:
   enabled: true
-  port: 8000
+  port: 8001
   token: ${IPCAM_API_TOKEN}

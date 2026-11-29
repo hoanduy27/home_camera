@@ -9,7 +9,7 @@ what changed, why, and which milestone it advances.
   `deploy/frigate/config.yml` (it stamps `version:`). It now gets a writable,
   git-ignored `data/frigate/config/`, seeded once from the template by a
   one-shot `frigate-config` service; its database persists there too.
-- **ipcam deployed as a service.** The image runs `ipcam run` (API on 8000,
+- **ipcam deployed as a service.** The image runs `ipcam run` (API on 8001,
   416 MB with OpenCV); compose restarts it and health-checks `/health`. The
   example config and `.env` cover gateway, camera, plugins, heartbeat and
   API token. Verified in a container against the real camera.

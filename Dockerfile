@@ -39,6 +39,6 @@ ENV PATH=/app/.venv/bin:$PATH \
 
 USER ipcam
 WORKDIR /app
-EXPOSE 8000
+EXPOSE 8001
 ENTRYPOINT ["ipcam"]
 CMD ["run"]

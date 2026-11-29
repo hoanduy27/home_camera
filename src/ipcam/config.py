@@ -199,7 +199,7 @@ class ApiConfig(_Strict):
 
     enabled: bool = True
     host: str = "0.0.0.0"  # noqa: S104 - runs in a container; exposure is decided by compose
-    port: Annotated[int, Field(ge=1, le=MAX_PORT)] = 8000
+    port: Annotated[int, Field(ge=1, le=MAX_PORT)] = 8001
     token: Annotated[str, Field(min_length=MIN_TOKEN_LENGTH)] | None = None
     recent_events: PositiveInt = 200
 
