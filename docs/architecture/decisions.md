@@ -145,3 +145,19 @@ substance — supersede it with a new one.
   if either is silenced with `noqa`. Tests are exempt.
 - **Consequences:** limits and thresholds are named, documented constants;
   an extra linter (flake8 + wemake) runs only that one rule.
+
+## D-014 — Presence from learned detection, not tuned pixel thresholds { #d-014 }
+
+- **Status:** accepted (2026-11-30)
+- **Context:** in the M2 live test a camera nudge sent a false
+  `inactivity.cleared` ("Movement again") with nobody in view. Frame
+  differencing cannot tell a person moving from the whole view moving; any
+  threshold that catches people also catches camera bumps.
+- **Decision:** keep M2's pixel motion as a cheap trigger only, without
+  further hand-tuned heuristics (global-shift checks, larger areas). Presence
+  and "movement again" will come from a person detector (YOLO / the M3 pose
+  model) with tracking and/or optical flow, which separates a person's
+  movement from camera motion.
+- **Consequences:** until then `inactivity.cleared` can be false; the caveat
+  is documented and the improvement is tracked in Progress. Thresholds are
+  not tuned to individual recordings.

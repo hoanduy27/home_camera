@@ -10,6 +10,10 @@ what changed, why, and which milestone it advances.
   with snapshot) and "Movement again" (info) all reached the phone via ntfy,
   with no delivery failures. Test thresholds: 2 min inactivity, windows
   `always`.
+- **False "Movement again" found (D-014).** Snapshots showed the camera had
+  shifted, not a person moving. Decided not to patch frame differencing with
+  more tuned thresholds; presence will come from a person detector with
+  tracking / optical flow. Caveat documented.
 - **API on port 8001.** The default API port moves from 8000 to 8001 so
   ipcam doesn't clash with the docs server (`task docs:serve`).
 - **Lesson: set `TZ`.** With `TZ=UTC` on a UTC+7 host, alert texts showed

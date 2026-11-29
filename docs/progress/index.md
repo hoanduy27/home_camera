@@ -29,8 +29,13 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 - [x] Frigate config no longer rewritten inside the repo (seeded into `data/`)
 - [x] Real alerts on the phone: "they're up", inactivity and "movement again",
   from the live camera via the gateway (2026-11-30)
+- [ ] Known limitation found live: a camera nudge sent a false "Movement again".
+  Not fixed by tuning; presence via person detection + tracking / optical
+  flow (D-014, with M3)
 
 ## Open questions
 
+- Presence tracking for `inactivity` / `first_activity` (D-014): Frigate's
+  person events, the M3 pose model with a tracker, optical flow, or a mix?
 - Strict type checker (basedpyright / mypy) alongside ruff?
 - Confirm proposed decision [D-001](../architecture/decisions.md).

@@ -96,9 +96,15 @@ seconds, and still frames shorter than a gap tolerance (2 s) don't restart
 the count.
 
 !!! warning "Limits of pixel motion"
-    Anything that moves counts: a TV, a pet, curtains in a draught. Such
-    motion can keep `inactivity` from ever firing. Person detection (Frigate)
-    and pose (M3) will make this person-specific.
+    Anything that changes pixels counts: a TV, a pet, curtains in a draught,
+    and **the camera itself moving**. Such motion can keep `inactivity` from
+    ever firing, or clear an alert with nobody there. In the M2 live test a
+    camera nudge (view shifted ~20 px, exposure readjusted) changed 29 % of
+    the pixels and sent a false "Movement again". No threshold separates that
+    from a person: a shifted view changes more pixels than someone walking
+    in. Pixel motion is therefore only a cheap trigger; presence will come
+    from a person detector with tracking / optical flow
+    ([D-014](decisions.md#d-014)).
 
 ### `first_activity` — "they're up"
 
