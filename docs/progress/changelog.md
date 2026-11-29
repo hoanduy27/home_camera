@@ -5,6 +5,12 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **Gateway end-to-end test.** `scripts/test-gateway.sh` / `task gateway:test`:
+  camera delivery, read/publish permission matrix, RTSP + SRT test-pattern
+  ingest, cleanup; PASS/FAIL output with credentials redacted; exit codes
+  0/1/2. Verified against the real phone (11/11) and run in CI with
+  `--no-cameras`. Confirmed the phone's IP Webcam stream: port 8080,
+  H.264 1080p30 + G.711, Digest auth; ~20 Mbit/s at default settings.
 - **Docker.** Multi-stage, non-root `Dockerfile` (144 MB); `docker-compose.yml`
   with MediaMTX, Home Assistant, ipcam (on demand until M2) and Frigate
   (profile `nvr`); credential-free `deploy/` configs with secrets injected

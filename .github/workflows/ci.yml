@@ -95,3 +95,13 @@ jobs:
             -v "$PWD/config.example.yaml:/config/config.yaml:ro" ipcam:ci check-config
           docker run --rm --env-file .env \
             -v "$PWD/config.example.yaml:/config/config.yaml:ro" ipcam:ci test-notify --notifier log
+      - name: Gateway test (permissions, RTSP + SRT ingest; no camera in CI)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          sed -i -E 's/^(GATEWAY_READ_PASSWORD)=.*/\1=ci-read-pass/; s/^(GATEWAY_PUBLISH_PASSWORD)=.*/\1=ci-publish-pass/' .env
+          docker compose up -d mediamtx
+          sleep 3
+          scripts/test-gateway.sh --no-cameras
+      - name: Gateway logs on failure
+        if: failure()
+        run: docker compose logs mediamtx

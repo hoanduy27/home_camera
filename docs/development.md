@@ -14,6 +14,7 @@ uv run task lint             # ruff format --check + ruff check (strict: select 
 uv run task test             # pytest with coverage (fails under 90 %)
 uv run task secrets          # credential-leak scan of files git would commit
 uv run task secrets:history  # credential-leak scan of every commit
+uv run task gateway:test     # end-to-end test of the running MediaMTX gateway
 uv run task docs:serve       # live docs preview
 uv run task check            # secrets + lint + test + docs build
 ```

@@ -26,6 +26,7 @@ uv run task test             # pytest + coverage (gate: 90 % branch)
 uv run task secrets          # betterleaks credential-leak scan of committable files
 uv run task docs:build       # zensical build — must succeed
 uv run task check            # secrets + lint + test + docs: run before declaring done
+uv run task gateway:test     # with the stack running: gateway/camera end-to-end check
 ```
 Add dependencies with `uv add` / `uv add --group dev`; never edit `uv.lock` by
 hand or use pip.

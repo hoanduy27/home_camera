@@ -74,6 +74,11 @@ tasks:
     cmds:
       - "docker compose up -d {{.CLI_ARGS}}"
 
+  gateway:test:
+    desc: End-to-end gateway test (cameras, read/publish permissions, RTSP + SRT ingest); args after --
+    cmds:
+      - "scripts/test-gateway.sh {{.CLI_ARGS}}"
+
   docker:test-notify:
     desc: Send a test alert from the ipcam container
     cmds:
