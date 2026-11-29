@@ -294,9 +294,29 @@ def test_stage_collects_detector_status_and_contains_status_bugs():
     ok = type("R", (Reporting,), {"provides": (A,)})("ok")
     bad = type("S", (BrokenStatus,), {"provides": (B,)})("bad")
     plain = fake("plain", provides=(C,))
-    stage = DetectorStage([ok, bad, plain])
+    stage = DetectorStage([ok, bad, plain], clock=iter(range(100)).__next__)
+    no_timing = {"ms_mean": None, "ms_p95": None}
+    assert stage.status()["plain"] == no_timing
     stage.run(make_frame(moving=None))
-    assert stage.status() == {"ok": {"calls": 1}, "bad": {"error": "RuntimeError"}, "plain": {}}
+    timing = {"ms_mean": 1000.0, "ms_p95": 1000.0}  # each detect took one fake second
+    assert stage.status() == {
+        "ok": {"calls": 1, **timing},
+        "bad": {"error": "RuntimeError", **timing},
+        "plain": timing,
+    }
+
+
+def test_stage_reports_rolling_mean_and_p95():
+    ticks = []
+    for duration_ms in [*[10] * 18, 100, 200]:  # 20 frames, two slow ones
+        start = len(ticks) * 1.0
+        ticks += [start, start + duration_ms / 1000]
+    stage = DetectorStage([fake("a", provides=(A,))], clock=iter(ticks).__next__)
+    for s in range(20):
+        stage.run(make_frame(s, moving=None))
+    timing = stage.timing("a")
+    assert timing["ms_mean"] == 24.0  # (18 * 10 + 100 + 200) / 20
+    assert timing["ms_p95"] == 105.0  # numpy's linear interpolation between 100 and 200
 
 
 SECRET = "fake-secret-password-123"  # not a real credential

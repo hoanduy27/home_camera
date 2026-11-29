@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+import numpy as np
+
 from ipcam.detectors import Detector
 from ipcam.dispatcher import DispatchResult
 from ipcam.events import Event
@@ -20,6 +22,12 @@ from ipcam.sources import FrameSource, SourceError
 logger = logging.getLogger(__name__)
 
 READ_TIMEOUT_S = 1.0
+TIMING_WINDOW = 100
+"""Analysed frames each detector's timing statistics cover."""
+TIMING_PERCENTILE = 95
+"""Reported as ``ms_p95``: the slow end of a detector's cost."""
+MS_PER_S = 1000.0
+MS_DECIMALS = 2
 
 
 class WiringError(ValueError):
@@ -40,8 +48,13 @@ class DetectorStage:
     frame; detectors that need them are skipped, and the camera keeps running.
     """
 
-    def __init__(self, detectors: Sequence[Detector]) -> None:
+    def __init__(
+        self, detectors: Sequence[Detector], *, clock: Callable[[], float] = time.perf_counter
+    ) -> None:
         """Order *detectors* (by instance name in messages) so requirements come first.
+
+        *clock* times each ``detect`` call (seconds); the rolling mean and 95th
+        percentile appear in :meth:`status` as ``ms_mean`` / ``ms_p95``.
 
         Raises:
             WiringError: If the detectors cannot be ordered (see class docstring).
@@ -70,6 +83,10 @@ class DetectorStage:
         self.detectors = _topological(detectors, providers)
         self.provides: frozenset[Key[Any]] = frozenset(providers)
         self._failing: dict[str, str] = {}
+        self._clock = clock
+        self._timings: dict[str, deque[float]] = {
+            d.context.name: deque(maxlen=TIMING_WINDOW) for d in self.detectors
+        }
 
     def run(self, frame: Frame) -> tuple[Frame, list[str]]:
         """Return *frame* with every detector's annotations, plus this frame's errors."""
@@ -86,8 +103,10 @@ class DetectorStage:
 
     def _detect(self, det: Detector, frame: Frame) -> Annotations | None:
         name = det.context.name
+        started = self._clock()
         try:
             values = det.detect(frame)
+            self._timings[name].append(self._clock() - started)
             _check_result(det, values)
         except Exception as exc:
             error = f"detector {name}: {type(exc).__name__}: {exc}"
@@ -111,11 +130,24 @@ class DetectorStage:
         """
         out: dict[str, dict[str, object]] = {}
         for det in self.detectors:
+            name = det.context.name
             try:
-                out[det.context.name] = dict(det.status())
+                out[name] = dict(det.status())
             except Exception as exc:  # noqa: BLE001 - a status bug must not stop analysis
-                out[det.context.name] = {"error": type(exc).__name__}
+                out[name] = {"error": type(exc).__name__}
+            out[name].update(self.timing(name))
         return out
+
+    def timing(self, name: str) -> dict[str, float | None]:
+        """Rolling ``ms_mean`` / ``ms_p95`` of detector *name* (``None`` before its first frame)."""
+        samples = self._timings[name]
+        if not samples:
+            return {"ms_mean": None, "ms_p95": None}
+        ms = np.asarray(samples) * MS_PER_S
+        return {
+            "ms_mean": round(float(ms.mean()), MS_DECIMALS),
+            "ms_p95": round(float(np.percentile(ms, TIMING_PERCENTILE)), MS_DECIMALS),
+        }
 
 
 def _check_result(det: Detector, values: Annotations) -> None:
