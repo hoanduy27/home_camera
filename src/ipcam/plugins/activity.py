@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING
 
+from ipcam.annotations import MOTION
 from ipcam.events import Event, Severity
 from ipcam.frames import Frame
 from ipcam.plugins._motion import SustainedMotion
@@ -19,6 +20,8 @@ class FirstActivity(Plugin):
     Only one event per local day. Outside the window nothing is reported, so a
     night-time trip to the kitchen is not mistaken for getting up.
     """
+
+    requires = (MOTION,)
 
     def __init__(
         self,

@@ -49,9 +49,14 @@ class CameraOut(BaseModel):
     frames_analyzed: int
     frame_age_s: float | None
     last_frame_time: datetime | None
-    last_motion_time: datetime | None
-    last_error: str | None
+    last_motion_time: datetime | None = Field(
+        description="Last frame the `motion` annotation marked as moving (null without one)"
+    )
+    last_error: str | None = Field(
+        description="Last stream error, or the failing detectors on the latest frame"
+    )
     reconnects: int
+    detectors: list[str] = Field(description="Detector instances, in the order they run")
     plugins: list[str]
 
 
@@ -164,6 +169,7 @@ def list_cameras(runtime: RuntimeDep) -> list[CameraOut]:
             last_motion_time=s.last_motion_time,
             last_error=s.last_error,
             reconnects=s.reconnects,
+            detectors=s.detectors,
             plugins=s.plugins,
         )
         for s in runtime.statuses()

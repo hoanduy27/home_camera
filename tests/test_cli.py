@@ -66,6 +66,7 @@ def test_plugins_lists_notifiers():
     code, out, _ = run("plugins")
     assert code == 0
     assert "notifiers:\n  homeassistant\n  log\n  ntfy\n  telegram\n" in out
+    assert "detectors:\n  motion\n" in out
 
 
 def test_check_config_ok(config_file):

@@ -35,7 +35,6 @@ from pydantic import (
 
 from ipcam.dispatcher import DEFAULT_COOLDOWNS
 from ipcam.events import Severity
-from ipcam.motion import GREY_LEVELS, MIN_WIDTH
 
 _ENV_REF = re.compile(r"\$\$\{|\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 _NAME = r"^[a-z0-9][a-z0-9_-]*$"
@@ -153,32 +152,51 @@ class SourceConfig(_Component):
     url: str | None = None
 
 
-class PluginConfig(_Component):
-    """One plugin instance; other keys are its options. ``type`` defaults to the key."""
+class InstanceConfig(_Component):
+    """One detector or plugin instance; other keys are its options.
+
+    ``type`` defaults to the instance name (the key in the mapping).
+    """
 
     type: str | None = None
     enabled: bool = True
 
 
-class MotionConfig(_Strict):
-    """Motion detector tuning (see :class:`ipcam.motion.MotionDetector`)."""
+class DetectorConfig(InstanceConfig):
+    """One detector instance (``motion``, ...); validated by the detector itself."""
 
-    threshold: Annotated[int, Field(ge=1, lt=GREY_LEVELS)] = 25
-    min_area: Annotated[float, Field(gt=0, le=1)] = 0.002
-    width: Annotated[int, Field(ge=MIN_WIDTH)] = 320
-    blur: NonNegativeInt = 5
-    learning_rate: Annotated[float, Field(gt=0, le=1)] = 0.05
+
+class PluginConfig(InstanceConfig):
+    """One plugin instance (``inactivity``, ...); validated by the plugin itself."""
+
+
+_MOTION_MIGRATION = (
+    "the camera-level `motion:` key was replaced by the `motion` detector (D-015); "
+    "move its options under `detectors:`, e.g. "
+    "`detectors: {motion: {threshold: 25, min_area: 0.002}}`"
+)
+_OLD_MOTION_KEY = "motion"
+"""Camera-level key removed in M2.5; rejected with :data:`_MOTION_MIGRATION`."""
 
 
 class CameraConfig(_Strict):
-    """One camera: where frames come from and which plugins analyse them."""
+    """One camera: where frames come from, its detectors and its plugins."""
 
     name: str | None = None
     enabled: bool = True
     analysis_fps: PositiveFloat = 2.0
     source: SourceConfig = Field(default_factory=SourceConfig)
-    motion: MotionConfig = Field(default_factory=MotionConfig)
+    detectors: dict[Annotated[str, Field(pattern=_NAME)], DetectorConfig] = Field(
+        default_factory=dict
+    )
     plugins: dict[Annotated[str, Field(pattern=_NAME)], PluginConfig] = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_old_motion_key(cls, data: object) -> object:
+        if isinstance(data, dict) and _OLD_MOTION_KEY in data:
+            raise ValueError(_MOTION_MIGRATION)
+        return data
 
 
 class HeartbeatConfig(_Strict):

@@ -3,11 +3,11 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
 
 from ipcam.events import Event, Severity
-from ipcam.frames import Frame
+from ipcam.frames import Frame, Key
 from ipcam.registry import Registry
 
 
@@ -26,10 +26,16 @@ class PluginContext:
 class Plugin(ABC):
     """Analyses frames of one camera and emits events.
 
-    ``process`` is called for every analysed frame (``analysis_fps``) with
-    motion already computed. It must be fast and must not block; state lives
-    on the instance (one instance per camera).
+    ``process`` is called for every analysed frame (``analysis_fps``) after
+    the detectors ran. It must be fast and must not block; state lives on the
+    instance (one instance per camera).
+
+    ``requires`` lists the annotation keys the plugin reads. Startup fails if
+    the camera's detectors don't provide them, and frames on which a needed
+    detector failed are not passed to :meth:`process`.
     """
+
+    requires: ClassVar[tuple[Key[Any], ...]] = ()
 
     def __init__(self, context: PluginContext) -> None:
         """Store the wiring context."""

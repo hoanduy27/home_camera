@@ -61,10 +61,11 @@ cameras:
   livingroom:                      # = gateway path name: lowercase, digits, hyphens
     name: Living room
     analysis_fps: 2                # frames analysed per second
-    motion:
-      threshold: 25                # grey-level change that counts (1-255)
-      min_area: 0.002              # changed fraction of the image = motion
-    plugins:
+    detectors:                     # facts about each frame; run in dependency order
+      motion:                      # pixel change vs. a running background -> MOTION
+        threshold: 25              # grey-level change that counts (1-255)
+        min_area: 0.002            # changed fraction of the image = motion
+    plugins:                       # each plugin needs its detectors' facts (startup checks)
       first_activity:              # "they're up": first sustained motion each day
         window: "05:00-12:00"
         min_motion_s: 5

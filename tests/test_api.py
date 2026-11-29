@@ -24,6 +24,7 @@ def runtime(**api) -> Runtime:
                     "livingroom": {
                         "name": "Living room",
                         "source": {"url": "x"},
+                        "detectors": {"motion": {}},
                         "plugins": {"inactivity": {}},
                     }
                 },
@@ -82,7 +83,7 @@ def test_health_is_public_and_reports_degraded_until_connected(client, rt):
     assert body["status"] == "degraded"
     assert body["cameras"] == {"livingroom": {"connected": False, "frame_age_s": None}}
     rt.workers["livingroom"].status.connected = True
-    rt.workers["livingroom"].analyze(make_frame())
+    rt.workers["livingroom"].analyze(make_frame(moving=None))
     body = client.get("/health").json()
     assert body["status"] == "ok"
     assert body["cameras"]["livingroom"]["frame_age_s"] < 5
@@ -90,13 +91,14 @@ def test_health_is_public_and_reports_degraded_until_connected(client, rt):
 
 def test_cameras(client, rt, monkeypatch):
     monkeypatch.setattr(rt, "gateway_ready", lambda camera: camera == "livingroom")
-    rt.workers["livingroom"].analyze(make_frame())
+    rt.workers["livingroom"].analyze(make_frame(moving=None))
     (cam,) = client.get("/cameras", headers=AUTH).json()
     assert cam["id"] == "livingroom"
     assert cam["name"] == "Living room"
     assert cam["gateway_ready"] is True
     assert cam["frames_analyzed"] == 1
     assert cam["plugins"] == ["inactivity"]
+    assert cam["detectors"] == ["motion"]
     assert cam["last_error"] is None
 
 
@@ -105,7 +107,7 @@ def test_snapshot(client, rt):
     no_frame = client.get("/cameras/livingroom/snapshot", headers=AUTH)
     assert no_frame.status_code == 503
     assert no_frame.json() == {"detail": "no frame received yet"}
-    rt.workers["livingroom"].analyze(make_frame())
+    rt.workers["livingroom"].analyze(make_frame(moving=None))
     response = client.get("/cameras/livingroom/snapshot", headers=AUTH)
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/jpeg"
@@ -163,6 +165,7 @@ def test_events_limit_and_camera_filter(client, rt):
 def test_plugins_lists_every_registry(client):
     body = client.get("/plugins", headers=AUTH).json()
     assert {"first_activity", "inactivity"} <= set(body["plugins"])
+    assert "motion" in body["detectors"]
     assert {"mediamtx", "static"} <= set(body["gateways"])
     assert "opencv" in body["sources"]
     assert "ntfy" in body["notifiers"]

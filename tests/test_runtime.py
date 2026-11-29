@@ -3,10 +3,14 @@ import numpy as np
 import pytest
 
 from conftest import make_event, make_frame
+from ipcam import runtime
+from ipcam.annotations import MOTION
 from ipcam.config import ConfigError, parse_config
 from ipcam.dispatcher import Dispatcher, Route
+from ipcam.frames import Key
 from ipcam.notifiers.log import LogNotifier
-from ipcam.runtime import Runtime
+from ipcam.registry import RegistryError
+from ipcam.runtime import Runtime, _missing_message
 
 
 def config(cameras: dict | None = None, **extra):
@@ -39,6 +43,10 @@ def test_builds_workers_plugins_and_context():
             {
                 "livingroom": {
                     "name": "Living room",
+                    "detectors": {
+                        "motion": {"threshold": 30},
+                        "off": {"type": "motion", "enabled": False},
+                    },
                     "plugins": {
                         "first_activity": {"window": "06:00-11:00"},
                         "quick-check": {"type": "inactivity", "minutes": 5},
@@ -55,6 +63,10 @@ def test_builds_workers_plugins_and_context():
     living = rt.workers["livingroom"]
     assert living.status.name == "Living room"
     assert living.status.plugins == ["first_activity", "quick-check"]
+    assert living.status.detectors == ["motion"]
+    (motion,) = living._detectors.detectors
+    assert motion.threshold == 30
+    assert (motion.context.camera, motion.context.camera_name) == ("livingroom", "Living room")
     assert rt.workers["kitchen"].status.name == "kitchen"
     plugin = living._plugins[1]
     assert type(plugin).__name__ == "Inactivity"
@@ -107,6 +119,31 @@ def test_mediamtx_gateway_urls_carry_the_read_login():
             {"c": {"source": {"url": "x"}, "plugins": {"inactivity": {"minutes": 0}}}},
             {},
             "cameras.c.plugins.inactivity: minutes",
+        ),
+        (
+            {"c": {"source": {"url": "x"}, "detectors": {"nope": {}}}},
+            {},
+            "cameras.c.detectors.nope: unknown detector 'nope'",
+        ),
+        (
+            {"c": {"source": {"url": "x"}, "detectors": {"motion": {"treshold": 5}}}},
+            {},
+            "cameras.c.detectors.motion: invalid options",
+        ),
+        (
+            {"c": {"source": {"url": "x"}, "detectors": {"motion": {"threshold": 0}}}},
+            {},
+            "cameras.c.detectors.motion: threshold",
+        ),
+        (
+            {
+                "c": {
+                    "source": {"url": "x"},
+                    "detectors": {"a": {"type": "motion"}, "b": {"type": "motion"}},
+                }
+            },
+            {},
+            "cameras.c.detectors: detectors 'a' and 'b' both provide 'motion'",
         ),
     ],
 )
@@ -164,3 +201,39 @@ def test_statuses_and_analysis_through_runtime():
     (status,) = rt.statuses()
     assert status.frames_analyzed == 1
     rt.stop()
+
+
+def test_plugin_without_its_detector_fails_naming_the_providers():
+    with pytest.raises(ConfigError) as info:
+        Runtime(config({"c": {"source": {"url": "x"}, "plugins": {"inactivity": {}}}}))
+    message = str(info.value)
+    assert "cameras.c.plugins.inactivity requires 'motion' (provided by: motion)" in message
+    assert "`detectors:`" in message
+
+
+def test_disabled_detector_does_not_satisfy_a_plugin():
+    cam = {
+        "source": {"url": "x"},
+        "detectors": {"motion": {"enabled": False}},
+        "plugins": {"inactivity": {}},
+    }
+    with pytest.raises(ConfigError, match="requires 'motion'"):
+        Runtime(config({"c": cam}))
+
+
+def test_providers_of_skips_broken_entry_points(monkeypatch):
+    real_get = runtime.detectors.get
+
+    def get(name):
+        if name == "broken":
+            raise RegistryError("cannot import")
+        return real_get(name)
+
+    monkeypatch.setattr(runtime.detectors, "names", lambda: ["broken", "motion"])
+    monkeypatch.setattr(runtime.detectors, "get", get)
+    assert runtime.providers_of(MOTION) == ["motion"]
+
+
+def test_missing_key_without_any_provider():
+    key = Key("test.nobody", int)
+    assert "(provided by: none installed)" in _missing_message("here", [key])

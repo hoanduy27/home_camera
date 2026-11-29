@@ -1,5 +1,6 @@
 """Debounced "someone is really moving" tracking (private helper module)."""
 
+from ipcam.annotations import MOTION
 from ipcam.frames import Frame
 
 
@@ -22,9 +23,9 @@ class SustainedMotion:
         self._last_motion: float | None = None
 
     def update(self, frame: Frame) -> bool:
-        """Feed one analysed frame; return whether motion is currently sustained."""
+        """Feed one analysed frame (with ``MOTION``); return whether motion is sustained."""
         now = frame.monotonic
-        if frame.moving:
+        if frame[MOTION].moving:
             if self._last_motion is None or now - self._last_motion > self.gap_seconds:
                 self._started = now
             self._last_motion = now
