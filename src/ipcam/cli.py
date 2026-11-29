@@ -1,6 +1,7 @@
 """Command-line interface: ``ipcam [-c CONFIG] <command>``."""
 
 import argparse
+import json
 import os
 import re
 import signal
@@ -20,8 +21,17 @@ from ipcam.config import Config, ConfigError, load_config
 from ipcam.events import Event, Severity
 from ipcam.logs import setup_logging
 from ipcam.registry import Registry
+from ipcam.replay import (
+    load_labels,
+    replay_clip,
+    report_json,
+    score_runs,
+    score_table,
+    timing_table,
+)
 from ipcam.runtime import Runtime
 from ipcam.scaffold import ScaffoldError, kinds, plan, write
+from ipcam.sources import SourceError
 
 DEFAULT_CONFIG = "config.yaml"
 WEAK_SECRET_LENGTH = 12
@@ -67,6 +77,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="only this notifier (repeatable; default: all enabled)",
     )
     test.add_argument("--no-snapshot", action="store_true", help="send without an image")
+
+    replay = sub.add_parser(
+        "replay",
+        help="run a camera's pipeline on recorded clips; nothing is delivered unless --notify",
+    )
+    replay.add_argument("clips", nargs="+", type=Path, metavar="CLIP", help="video files")
+    replay.add_argument("--camera", help="camera whose detectors and plugins to use")
+    replay.add_argument(
+        "--expect", type=Path, metavar="LABELS", help="score events against a labels file"
+    )
+    replay.add_argument("--json", action="store_true", help="print one JSON document")
+    replay.add_argument("--notify", action="store_true", help="deliver events to the notifiers")
 
     new = sub.add_parser("new", help="scaffold a component: module, contract test and docs page")
     new.add_argument("kind", choices=kinds(), help="component kind")
@@ -183,6 +205,44 @@ def cmd_test_notify(args: argparse.Namespace, out: TextIO) -> int:
     return 1 if result.failed or not result.delivered else 0
 
 
+def _replay_camera(config: Config, camera: str | None) -> str:
+    if camera is not None:
+        return camera
+    if len(config.cameras) == 1:
+        return next(iter(config.cameras))
+    msg = "choose a camera with --camera (the config has several or none)"
+    raise ConfigError(msg)
+
+
+def cmd_replay(args: argparse.Namespace, out: TextIO) -> int:
+    """Replay clips; print events, scores (with --expect) and detector timings."""
+    config = _load(args)
+    camera = _replay_camera(config, args.camera)
+    labels = load_labels(args.expect) if args.expect else None
+    if labels is not None:
+        for clip in args.clips:
+            labels.for_clip(clip)  # fail before running anything
+    runs = []
+    for clip in args.clips:
+        try:
+            run = replay_clip(config, camera, clip, notify=args.notify)
+        except SourceError as exc:
+            msg = f"{clip}: {exc}"
+            raise ConfigError(msg) from None
+        runs.append(run)
+        if not args.json:
+            for replayed in run.events:
+                print(json.dumps(replayed.to_dict()), file=out)
+    scores, total = score_runs(runs, labels) if labels is not None else (None, None)
+    if args.json:
+        print(report_json(runs, scores, total), file=out)
+        return 0
+    if scores is not None and total is not None:
+        print(f"\n{score_table(scores, total)}", file=out)
+    print(f"\n{timing_table(runs)}", file=out)
+    return 0
+
+
 def cmd_new(args: argparse.Namespace, out: TextIO) -> int:
     """Write a new component's files; exit 1 (writing nothing) if any already exists."""
     try:
@@ -205,6 +265,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
     "plugins": cmd_plugins,
     "test-notify": cmd_test_notify,
     "new": cmd_new,
+    "replay": cmd_replay,
 }
 
 

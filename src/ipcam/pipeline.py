@@ -49,12 +49,17 @@ class DetectorStage:
     """
 
     def __init__(
-        self, detectors: Sequence[Detector], *, clock: Callable[[], float] = time.perf_counter
+        self,
+        detectors: Sequence[Detector],
+        *,
+        clock: Callable[[], float] = time.perf_counter,
+        timing_window: int | None = TIMING_WINDOW,
     ) -> None:
         """Order *detectors* (by instance name in messages) so requirements come first.
 
-        *clock* times each ``detect`` call (seconds); the rolling mean and 95th
-        percentile appear in :meth:`status` as ``ms_mean`` / ``ms_p95``.
+        *clock* times each ``detect`` call (seconds); the mean and 95th
+        percentile over the last *timing_window* frames (``None``: all of them,
+        for replays) appear in :meth:`status` as ``ms_mean`` / ``ms_p95``.
 
         Raises:
             WiringError: If the detectors cannot be ordered (see class docstring).
@@ -85,7 +90,7 @@ class DetectorStage:
         self._failing: dict[str, str] = {}
         self._clock = clock
         self._timings: dict[str, deque[float]] = {
-            d.context.name: deque(maxlen=TIMING_WINDOW) for d in self.detectors
+            d.context.name: deque(maxlen=timing_window) for d in self.detectors
         }
 
     def run(self, frame: Frame) -> tuple[Frame, list[str]]:

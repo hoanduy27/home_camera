@@ -1,7 +1,7 @@
 """Assemble and run the long-lived service from a :class:`~ipcam.config.Config`."""
 
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from typing import Any
 
 from ipcam.app import build_dispatcher
@@ -12,7 +12,14 @@ from ipcam.events import Event
 from ipcam.frames import Key
 from ipcam.gateways import MediaGateway, gateways
 from ipcam.heartbeat import Heartbeat
-from ipcam.pipeline import CameraStatus, CameraWorker, DetectorStage, EventLog, WiringError
+from ipcam.pipeline import (
+    TIMING_WINDOW,
+    CameraStatus,
+    CameraWorker,
+    DetectorStage,
+    EventLog,
+    WiringError,
+)
 from ipcam.plugins import Plugin, PluginContext, plugins
 from ipcam.registry import RegistryError
 from ipcam.sources import FrameSource, sources
@@ -27,9 +34,25 @@ class Runtime:
     launches threads, :meth:`stop` shuts them down.
     """
 
-    def __init__(self, config: Config, *, dispatcher: Dispatcher | None = None) -> None:
-        """Build all components; raises :class:`ConfigError` on bad component options."""
+    def __init__(
+        self,
+        config: Config,
+        *,
+        dispatcher: Dispatcher | None = None,
+        on_event: Callable[[Event, DispatchResult], None] | None = None,
+        timing_window: int | None = TIMING_WINDOW,
+    ) -> None:
+        """Build all components; raises :class:`ConfigError` on bad component options.
+
+        Args:
+            config: The validated configuration.
+            dispatcher: Use this instead of one built from ``config.notifiers``.
+            on_event: Also called with every emitted event (e.g. by ``replay``).
+            timing_window: Frames detector timings cover (``None``: all).
+        """
         self.config = config
+        self._on_event = on_event
+        self._timing_window = timing_window
         self.dispatcher = dispatcher or build_dispatcher(config)
         self.events = EventLog(config.api.recent_events)
         self.gateway = self._build_gateway()
@@ -108,7 +131,7 @@ class Runtime:
             plugins=built,
             detectors=stage,
             dispatch=self.dispatcher.dispatch,
-            on_event=self.events.add,
+            on_event=self._record,
             analysis_fps=cam.analysis_fps,
             secrets=self.config.secrets,
         )
@@ -125,10 +148,15 @@ class Runtime:
                 msg = f"cameras.{cam_id}.detectors.{instance}: {exc}"
                 raise ConfigError(msg) from None
         try:
-            return DetectorStage(built)
+            return DetectorStage(built, timing_window=self._timing_window)
         except WiringError as exc:
             msg = f"cameras.{cam_id}.detectors: {exc}"
             raise ConfigError(msg) from None
+
+    def _record(self, event: Event, result: DispatchResult) -> None:
+        self.events.add(event, result)
+        if self._on_event is not None:
+            self._on_event(event, result)
 
     # ------------------------------------------------------------------ queries
     def statuses(self) -> list[CameraStatus]:
