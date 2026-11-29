@@ -15,10 +15,10 @@ home. See [Architecture](architecture/index.md) for how the pieces fit and
 | `docker-compose.yml` | The stack: `mediamtx`, `ipcam`, `homeassistant`, `frigate` (profile `nvr`) |
 | `Dockerfile` | ipcam image: multi-stage uv build, non-root, runtime deps only (~420 MB, mostly OpenCV/FFmpeg); runs `ipcam run` |
 | `deploy/mediamtx/mediamtx.yml` | Gateway config — **no credentials**; they are injected as `MTX_*` env vars |
-| `deploy/frigate/config.yml` | Optional NVR config reading from the gateway |
+| `deploy/frigate/config.yml` | Optional NVR config **template**; copied once to `data/frigate/config/config.yml` (Frigate edits that copy, never the repo) |
 | `.env` (from `.env.example`) | All secrets and per-camera settings; git-ignored |
 | `config.yaml` (from `config.example.yaml`) | ipcam config; git-ignored |
-| `data/` | Persistent state (Home Assistant, Frigate recordings); git-ignored |
+| `data/` | Persistent state (Home Assistant, Frigate config/database/recordings); git-ignored |
 
 ## First start
 
@@ -58,6 +58,11 @@ Optional NVR (recording + person detection):
 ```sh
 docker compose --profile nvr up -d
 ```
+
+The one-shot `frigate-config` service copies the template to
+`data/frigate/config/config.yml` the first time; afterwards Frigate owns that
+file (UI edits, migrations) and its database lives next to it. To start over
+from the template, delete `data/frigate/config/config.yml`.
 
 On hosts with an Intel iGPU, uncomment the `/dev/dri` device in
 `docker-compose.yml` and switch Frigate's detector to OpenVINO.

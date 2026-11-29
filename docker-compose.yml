@@ -64,13 +64,23 @@ services:
     depends_on:
       - mediamtx
 
+  # Seeds Frigate's writable config from the template once; never overwrites it,
+  # so Frigate's own edits (UI, migrations) stay out of the repo.
+  frigate-config:
+    image: busybox:1.37
+    profiles: [nvr]
+    volumes:
+      - ./deploy/frigate/config.yml:/template/config.yml:ro
+      - ./data/frigate/config:/config
+    command: ["sh", "-c", "[ -f /config/config.yml ] || cp /template/config.yml /config/config.yml"]
+
   frigate:
     <<: *restart
     image: ghcr.io/blakeblackshear/frigate:stable
     profiles: [nvr]
     shm_size: "256mb"
     volumes:
-      - ./deploy/frigate/config.yml:/config/config.yml
+      - ./data/frigate/config:/config      # writable: config.yml + Frigate's database
       - ./data/frigate/media:/media/frigate
       - /etc/localtime:/etc/localtime:ro
       - type: tmpfs
@@ -86,4 +96,7 @@ services:
     ports:
       - "8971:8971"         # Frigate UI (authenticated)
     depends_on:
-      - mediamtx
+      frigate-config:
+        condition: service_completed_successfully
+      mediamtx:
+        condition: service_started

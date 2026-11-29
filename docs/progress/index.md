@@ -26,7 +26,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 - [x] Unit tests for all M2 modules: 347 tests, 99.8 % coverage (frames, motion,
   plugins, gateways, sources, worker, heartbeat, API, runtime, CLI `run`)
 - [x] Compose: ipcam as a long-running service (health-checked); example config / `.env`
-- [ ] Frigate config no longer rewritten inside the repo
+- [x] Frigate config no longer rewritten inside the repo (seeded into `data/`)
 - [ ] Real alerts on the phone: "they're up" and inactivity
 
 ## Open questions
