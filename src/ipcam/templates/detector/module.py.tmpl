@@ -1,0 +1,56 @@
+"""``$name``: TODO say in one line which fact this detector produces."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from ipcam.sdk import Annotations, Detector, DetectorContext, Frame, Key, detectors
+
+MAX_GREY = 255.0
+"""Brightest 8-bit grey level."""
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    """The fact this detector adds to each frame (TODO: yours)."""
+
+    brightness: float
+    """Mean brightness, 0 (black) .. 1 (white)."""
+
+
+$key: Key[Result] = Key("$name", Result, doc="TODO: one line")
+"""Annotation key plugins list in ``requires`` to read this detector's result."""
+
+
+@detectors.register("$name")
+class $cls(Detector):
+    """Provide ``$key`` for every frame (TODO: describe the algorithm).
+
+    Detectors produce facts and never decide. Heavy runtimes (OpenVINO,
+    PyTorch) are imported inside this module, never by the core.
+    """
+
+    provides = ($key,)
+    requires = ()
+
+    def __init__(self, context: DetectorContext, *, scale: float = 1.0) -> None:
+        """Validate options here and name the option in every error."""
+        super().__init__(context)
+        if scale <= 0:
+            msg = "scale must be > 0"
+            raise ValueError(msg)
+        self.scale = scale
+        self._frames = 0
+
+    def detect(self, frame: Frame) -> Annotations:
+        """Return exactly the keys in ``provides``; never modify ``frame.image``."""
+        self._frames += 1
+        brightness = float(frame.image.mean()) / MAX_GREY * self.scale
+        return {$key: Result(brightness=brightness)}
+
+    def reset(self) -> None:
+        """Forget history after a stream reconnect."""
+        self._frames = 0
+
+    def status(self) -> Mapping[str, object]:
+        """A small JSON summary shown in ``/cameras``."""
+        return {"frames": self._frames}

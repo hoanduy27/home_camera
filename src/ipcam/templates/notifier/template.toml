@@ -1,0 +1,7 @@
+class_suffix = "Notifier"
+contract = "NotifierContract"
+docs_dir = "docs/architecture/alerting"
+test_imports = [
+    "from ipcam.sdk import Notifier",
+    "from ipcam.testing import NotifierContract",
+]

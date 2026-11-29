@@ -1,0 +1,41 @@
+"""``$name``: TODO say in one line what this plugin notices."""
+
+from ipcam.sdk import Event, Frame, Plugin, PluginContext, Severity, SustainedSignal, plugins
+from ipcam.sdk.annotations import MOTION
+
+
+@plugins.register("$name")
+class $cls(Plugin):
+    """Emit ``$name.detected`` once motion has lasted *min_motion_s* (TODO: your rule).
+
+    Plugins decide; detectors produce the facts they read. List every
+    annotation key you read in ``requires``.
+    """
+
+    requires = (MOTION,)
+
+    def __init__(self, context: PluginContext, *, min_motion_s: float = 5.0) -> None:
+        """Validate options here and name the option in every error."""
+        super().__init__(context)
+        if min_motion_s < 0:
+            msg = "min_motion_s must be >= 0"
+            raise ValueError(msg)
+        self._moving = SustainedSignal(min_motion_s)
+        self._reported = False
+
+    def process(self, frame: Frame) -> list[Event]:
+        """Report each sustained run of motion once. Time comes from the frame."""
+        if not self._moving.update(frame.monotonic, frame[MOTION].moving):
+            self._reported = False
+            return []
+        if self._reported:
+            return []
+        self._reported = True
+        return [
+            self.event(
+                frame,
+                "$name.detected",
+                Severity.INFO,
+                f"$title: {self.context.camera_name}",
+            )
+        ]

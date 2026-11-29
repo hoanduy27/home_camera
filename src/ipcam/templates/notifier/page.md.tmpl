@@ -1,0 +1,16 @@
+# `$name` notifier
+
+!!! info "Status: planned"
+
+TODO: where events go and who receives them.
+
+```yaml
+notifiers:
+  $name:
+    type: $name
+    min_severity: warning
+    url: $${${cls}_URL}
+    token: $${${cls}_TOKEN:-}
+```
+
+Secrets come from the environment; document new variables in `.env.example`.

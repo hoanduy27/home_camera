@@ -1,0 +1,13 @@
+# `$name` gateway
+
+!!! info "Status: planned"
+
+TODO: which media server this reads from and whether it reports readiness.
+
+```yaml
+gateway:
+  type: $name
+  url_template: rtsp://server:8554/{camera}
+  username: $${GATEWAY_READ_USERNAME}
+  password: $${GATEWAY_READ_PASSWORD}
+```

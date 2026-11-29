@@ -1,0 +1,4 @@
+class_suffix = "Source"
+contract = "SourceContract"
+docs_dir = "docs/architecture/analysis"
+test_imports = ["from ipcam.testing import SourceContract"]

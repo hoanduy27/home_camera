@@ -1,0 +1,18 @@
+"""Contract test for the ``$name`` plugin."""
+
+from collections.abc import Sequence
+
+$imports
+
+
+class Test${cls}Contract(PluginContract):
+    """Every plugin passes the plugin contract."""
+
+    component = $cls
+    name = "$name"
+    invalid_options = ({"min_motion_s": -1},)
+
+    def frames(self) -> Sequence[Frame]:
+        """Ten seconds of motion, so the plugin emits an event."""
+        moving = {MOTION: Motion(1.0, moving=True)}
+        return [make_frame(float(second), annotations=moving) for second in range(10)]

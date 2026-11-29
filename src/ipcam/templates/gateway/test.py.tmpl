@@ -1,0 +1,11 @@
+"""Contract test for the ``$name`` gateway."""
+
+$imports
+
+
+class Test${cls}Contract(GatewayContract):
+    """Every gateway passes the gateway contract."""
+
+    component = $cls
+    name = "$name"
+    invalid_options = ({"url_template": "rtsp://no-placeholder"},)

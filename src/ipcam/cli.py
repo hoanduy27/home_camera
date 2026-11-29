@@ -20,6 +20,7 @@ from ipcam.events import Event, Severity
 from ipcam.logs import setup_logging
 from ipcam.registry import Registry
 from ipcam.runtime import Runtime
+from ipcam.scaffold import ScaffoldError, kinds, plan, write
 
 DEFAULT_CONFIG = "config.yaml"
 
@@ -61,6 +62,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="only this notifier (repeatable; default: all enabled)",
     )
     test.add_argument("--no-snapshot", action="store_true", help="send without an image")
+
+    new = sub.add_parser("new", help="scaffold a component: module, contract test and docs page")
+    new.add_argument("kind", choices=kinds(), help="component kind")
+    new.add_argument("name", help="registered name, e.g. night_wander")
+    new.add_argument(
+        "--package",
+        type=Path,
+        metavar="DIR",
+        help="create it in the external package at DIR instead of this repo",
+    )
+    new.add_argument(
+        "--root", type=Path, default=Path(), help="repository root (default: current directory)"
+    )
     return parser
 
 
@@ -149,11 +163,28 @@ def cmd_test_notify(args: argparse.Namespace, out: TextIO) -> int:
     return 1 if result.failed or not result.delivered else 0
 
 
+def cmd_new(args: argparse.Namespace, out: TextIO) -> int:
+    """Write a new component's files; exit 1 (writing nothing) if any already exists."""
+    try:
+        scaffold = plan(args.kind, args.name, root=args.root, package=args.package)
+    except ScaffoldError as exc:
+        print(f"error: {exc}", file=out)
+        return 1
+    write(scaffold)
+    for path in scaffold.files:
+        print(f"  created {path}", file=out)
+    print("next:", file=out)
+    for step in scaffold.next_steps:
+        print(f"  - {step}", file=out)
+    return 0
+
+
 COMMANDS: dict[str, Callable[[argparse.Namespace, TextIO], int]] = {
     "run": cmd_run,
     "check-config": cmd_check_config,
     "plugins": cmd_plugins,
     "test-notify": cmd_test_notify,
+    "new": cmd_new,
 }
 
 
