@@ -1,0 +1,60 @@
+# ipcam configuration example. Copy to config.yaml (git-ignored) and adjust.
+# Secrets come from the environment (see .env.example): ${NAME} is required,
+# ${NAME:-default} falls back to a default, $${ is a literal "${".
+#
+# Validate with:  uv run ipcam -c config.yaml check-config
+# Test alerts:    uv run ipcam -c config.yaml test-notify
+version: 1
+
+notifiers:
+  # Always-on local record of every event.
+  log:
+    type: log
+
+  # Home Assistant webhook -> actionable push to the family (see docs).
+  family-ha:
+    type: homeassistant
+    min_severity: warning
+    url: ${HA_URL}
+    webhook_id: ${HA_WEBHOOK_ID}
+
+  # Independent channel in case Home Assistant is down.
+  ntfy:
+    type: ntfy
+    min_severity: warning
+    server: ${NTFY_SERVER:-https://ntfy.sh}
+    topic: ${NTFY_TOPIC}
+    token: ${NTFY_TOKEN:-}
+
+  telegram-family:
+    type: telegram
+    enabled: false          # turn on once the bot is set up
+    min_severity: critical
+    bot_token: ${TELEGRAM_BOT_TOKEN}
+    chat_id: ${TELEGRAM_CHAT_ID}
+
+dispatch:
+  retries: 2                # extra attempts for network errors / HTTP 5xx / 429
+  backoff_s: 2.0            # doubles each retry
+  cooldown_s:               # per (camera, plugin, event type)
+    info: 300
+    warning: 300
+    critical: 30
+
+logging:
+  level: INFO
+
+# Coming in M2 (not accepted yet):
+# gateway:
+#   type: mediamtx
+#   url: rtsp://mediamtx:8554
+#   api: http://mediamtx:9997
+#   username: ${GATEWAY_READ_USERNAME}
+#   password: ${GATEWAY_READ_PASSWORD}
+# cameras:
+#   living_room:
+#     name: Living room
+#     source:                       # pulled by the gateway
+#       url: rtsp://${CAM_LIVING_ROOM_HOST}:${CAM_LIVING_ROOM_PORT}/h264_ulaw.sdp
+#       username: ${CAM_LIVING_ROOM_USERNAME}
+#       password: ${CAM_LIVING_ROOM_PASSWORD}
