@@ -8,6 +8,10 @@ FROM ghcr.io/astral-sh/uv:0.9.24 AS uv
 # ---------------------------------------------------------------- build
 FROM python:${PYTHON_VERSION}-slim AS build
 COPY --from=uv /uv /usr/local/bin/uv
+# Optional model runtimes, space-separated: openvino, onnxruntime, ultralytics.
+# The default image has none, so it doesn't grow (D-001):
+#   docker build --build-arg EXTRAS=openvino -t ipcam:openvino .
+ARG EXTRAS=""
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
@@ -17,12 +21,14 @@ WORKDIR /src
 # Dependencies first so they are cached independently of source changes.
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-default-groups --no-install-project
+    uv sync --locked --no-default-groups --no-install-project \
+        $(for extra in $EXTRAS; do printf -- '--extra %s ' "$extra"; done)
 
 COPY README.md LICENSE ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-default-groups --no-editable
+    uv sync --locked --no-default-groups --no-editable \
+        $(for extra in $EXTRAS; do printf -- '--extra %s ' "$extra"; done)
 
 # ---------------------------------------------------------------- runtime
 FROM python:${PYTHON_VERSION}-slim AS runtime
