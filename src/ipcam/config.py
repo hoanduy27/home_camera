@@ -35,6 +35,7 @@ from pydantic import (
 
 from ipcam.dispatcher import DEFAULT_COOLDOWNS
 from ipcam.events import Severity
+from ipcam.motion import GREY_LEVELS, MIN_WIDTH
 
 _ENV_REF = re.compile(r"\$\$\{|\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 _NAME = r"^[a-z0-9][a-z0-9_-]*$"
@@ -43,6 +44,9 @@ _CAMERA_ID = r"^[a-z0-9][a-z0-9-]*$"
 _ESCAPED_REF = "$${"
 """Written in config to mean a literal ``${``."""
 _LITERAL_REF = "${"
+MAX_PORT = 65535
+MIN_TOKEN_LENGTH = 16
+"""Shorter API tokens are rejected as guessable."""
 
 
 class ConfigError(ValueError):
@@ -159,9 +163,9 @@ class PluginConfig(_Component):
 class MotionConfig(_Strict):
     """Motion detector tuning (see :class:`ipcam.motion.MotionDetector`)."""
 
-    threshold: Annotated[int, Field(ge=1, le=255)] = 25
+    threshold: Annotated[int, Field(ge=1, lt=GREY_LEVELS)] = 25
     min_area: Annotated[float, Field(gt=0, le=1)] = 0.002
-    width: Annotated[int, Field(ge=16)] = 320
+    width: Annotated[int, Field(ge=MIN_WIDTH)] = 320
     blur: NonNegativeInt = 5
     learning_rate: Annotated[float, Field(gt=0, le=1)] = 0.05
 
@@ -195,14 +199,17 @@ class ApiConfig(_Strict):
 
     enabled: bool = True
     host: str = "0.0.0.0"  # noqa: S104 - runs in a container; exposure is decided by compose
-    port: Annotated[int, Field(ge=1, le=65535)] = 8000
-    token: Annotated[str, Field(min_length=16)] | None = None
+    port: Annotated[int, Field(ge=1, le=MAX_PORT)] = 8000
+    token: Annotated[str, Field(min_length=MIN_TOKEN_LENGTH)] | None = None
     recent_events: PositiveInt = 200
 
     @model_validator(mode="after")
     def _token_required(self) -> "ApiConfig":
         if self.enabled and self.token is None:
-            msg = "api.token is required when the API is enabled (min. 16 characters)"
+            msg = (
+                "api.token is required when the API is enabled "
+                f"(min. {MIN_TOKEN_LENGTH} characters)"
+            )
             raise ValueError(msg)
         return self
 

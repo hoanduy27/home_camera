@@ -3,6 +3,13 @@
 import cv2
 import numpy as np
 
+GREY_LEVELS = 256
+"""8-bit grey levels; a difference threshold lies within ``1..GREY_LEVELS - 1``."""
+MIN_WIDTH = 16
+"""Narrower downscaled frames carry too little detail to compare."""
+_COLOUR_NDIM = 3
+"""Number of axes of a colour image: ``(height, width, channels)``."""
+
 
 class MotionDetector:
     """Measure how much of each frame differs from a running-average background.
@@ -31,14 +38,14 @@ class MotionDetector:
             blur: Gaussian blur kernel size (odd; 0 or 1 disables blurring).
             learning_rate: How fast the background adapts (0..1).
         """
-        if not 0 < threshold < 256:  # noqa: PLR2004 - grey levels
-            msg = "threshold must be within 1..255"
+        if not 0 < threshold < GREY_LEVELS:
+            msg = f"threshold must be within 1..{GREY_LEVELS - 1}"
             raise ValueError(msg)
         if not 0 < min_area <= 1:
             msg = "min_area must be within (0, 1]"
             raise ValueError(msg)
-        if width < 16:  # noqa: PLR2004 - smaller is meaningless
-            msg = "width must be at least 16"
+        if width < MIN_WIDTH:
+            msg = f"width must be at least {MIN_WIDTH}"
             raise ValueError(msg)
         if not 0 < learning_rate <= 1:
             msg = "learning_rate must be within (0, 1]"
@@ -53,7 +60,7 @@ class MotionDetector:
     def _prepare(self, image: np.ndarray) -> np.ndarray:
         height = max(1, round(image.shape[0] * self.width / image.shape[1]))
         small = cv2.resize(image, (self.width, height), interpolation=cv2.INTER_AREA)
-        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY) if small.ndim == 3 else small  # noqa: PLR2004
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY) if small.ndim == _COLOUR_NDIM else small
         if self.blur > 1:
             gray = cv2.GaussianBlur(gray, (self.blur, self.blur), 0)
         return gray
