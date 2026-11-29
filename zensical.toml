@@ -25,6 +25,10 @@ nav = [
   { "Development" = "development.md" },
 ]
 
+# Pan / zoom / fullscreen for Mermaid diagrams
+extra_css = ["assets/stylesheets/mermaid-viewer.css"]
+extra_javascript = ["assets/javascripts/mermaid-viewer.js"]
+
 [project.theme]
 language = "en"
 features = [

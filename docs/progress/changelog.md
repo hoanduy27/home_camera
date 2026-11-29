@@ -5,6 +5,11 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-29
 
+- **Docs: Mermaid viewer.** Every diagram gets zoom in/out, reset and
+  fullscreen controls, drag-to-pan, Ctrl/⌘ + wheel and pinch zoom,
+  keyboard shortcuts, fit-and-centre in fullscreen, and a CSS fallback where
+  the Fullscreen API is missing (iPhone). Works with instant navigation.
+  Covered by Playwright browser tests run in CI (`task docs:e2e`).
 - **Gateway end-to-end test.** `scripts/test-gateway.sh` / `task gateway:test`:
   camera delivery, read/publish permission matrix, RTSP + SRT test-pattern
   ingest, cleanup; PASS/FAIL output with credentials redacted; exit codes
