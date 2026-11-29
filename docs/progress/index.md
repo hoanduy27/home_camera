@@ -12,7 +12,8 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
 | M0 | Scaffolding: uv, strict ruff, pytest + coverage, Taskfile, betterleaks scan, Zensical docs, CLAUDE.md | ✅ | `task check` green |
 | M1 | Core + alert path: registry, events (`ipcam.event/v1`), config, dispatcher, notifiers, `test-notify` | ✅ test alert received via ntfy (2026-11-29) | A test alert reaches a phone |
 | M2 | Pipeline: gateways (MediaMTX), sources, camera workers, motion / first activity, inactivity, heartbeat, REST API (FastAPI + Swagger) | ✅ live alerts received via ntfy (2026-11-30) | Live camera produces "they're up" and inactivity alerts |
-| M3 | Fall detection: `FallAnalyzer`, pose backends, `replay` | ⏳ | Unit tests + staged-fall replays |
+| M2.5 | Contributor toolkit: detector stage (motion as first detector), plugin `requires`, `ipcam.sdk`, `ipcam.testing` contract tests, `ipcam new`, example external package ([D-015](../architecture/decisions.md#d-015)) | ⏳ next | Live alerts unchanged on the real camera after the refactor; example package discovered and tested in CI |
+| M3 | Fall detection: `yolo_pose` + `tracker` detectors, `FallAnalyzer` / `fall_detection` plugin, `ipcam replay` with labelled clips | ⏳ | Unit tests + staged falls detected on replay and live, with false alarms counted on normal-activity clips |
 | M4 | Deployment: compose (MediaMTX, ipcam, HA, optional Frigate), host hardening, Tailscale + HA setup docs | 🚧 compose + image done | Running 24/7 on the server |
 | M5 | HA side: actionable alerts, escalation, privacy mode, dashboard | ⏳ | Family onboarded |
 
@@ -33,8 +34,46 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started
   Not fixed by tuning; presence via person detection + tracking / optical
   flow (D-014, with M3)
 
+## M2.5 checklist
+
+- [ ] `detectors` registry + `Detector` base with `provides` / `requires`;
+  dependency ordering and startup validation per camera
+- [ ] Typed annotations (`Key[T]`) on an immutable `Frame`; `MOTION` replaces
+  `frame.motion` / `frame.moving`
+- [ ] `motion` detector (moved from the core, same algorithm and defaults);
+  `detectors:` in camera config; old `motion:` key fails with a migration hint
+- [ ] Plugins declare `requires`; `first_activity` / `inactivity` ported
+- [ ] `ipcam.sdk` public API (`SustainedSignal`, `DailyWindow` made public)
+- [ ] `ipcam.testing`: fakes + contract tests for gateways, sources,
+  detectors, plugins, notifiers; built-ins pass them
+- [ ] `ipcam new <kind> <name>` scaffolding (module, test, docs page)
+- [ ] `examples/ipcam-example-plugin/` installed and tested in CI
+- [ ] Integration: live "they're up" / inactivity alerts on the real camera
+  unchanged after the refactor
+
+## M3 checklist
+
+- [ ] Pose detectors providing `PEOPLE`: `yolo_pose` (OpenVINO),
+  `yolo_pose_ultralytics`, and `rtmo_pose` (Apache-2.0); one tested
+  decoder per model family; runtimes as optional extras
+- [ ] Pose models compared on replays and live (accuracy, false alarms,
+  cost); the default recorded as a decision
+- [ ] `tracker` detector (IoU + keypoints, tolerant of missed detections)
+- [ ] `FallAnalyzer` (pure, per track) + `fall_detection` plugin
+- [ ] `ipcam replay <clip>` with `--expect labels.yaml` scoring
+- [ ] Image with the OpenVINO extra; model mounted read-only; per-frame cost
+  measured on the real host
+- [ ] Staged falls + normal-activity clips recorded (kept out of the repo),
+  replayed and scored
+- [ ] Live, together with the user (as in M2): a staged fall reaches the
+  phone as `fall.confirmed` (critical)
+
 ## Open questions
 
+- Default pose model: decided in M3 by measurement. YOLO-pose (AGPL-3.0
+  weights, user-supplied) and RTMO (Apache-2.0) are both built and compared
+  on replays and live tests (user's decision, 2026-11-30). Settles
+  [D-001](../architecture/decisions.md#d-001).
 - Presence tracking for `inactivity` / `first_activity` (D-014): Frigate's
   person events, the M3 pose model with a tracker, optical flow, or a mix?
 - Strict type checker (basedpyright / mypy) alongside ruff?

@@ -64,7 +64,7 @@ substance — supersede it with a new one.
 - **Decision:** the only formats we define are a camera catalog (single
   source of truth for gateway/Frigate/ipcam config) and the
   `ipcam.event/v1` JSON event schema. See
-  [Media gateway & protocols](media-gateway.md#our-own-formats).
+  [Media gateway & protocols](ingest/media-gateway.md#our-own-formats).
 - **Consequences:** consumers (HA, MQTT subscribers) can rely on a stable
   contract; breaking changes need a version bump.
 
@@ -161,3 +161,31 @@ substance — supersede it with a new one.
 - **Consequences:** until then `inactivity.cleared` can be false; the caveat
   is documented and the improvement is tracked in Progress. Thresholds are
   not tuned to individual recordings.
+
+## D-015 — Detector stage and a contributor toolkit before M3 { #d-015 }
+
+- **Status:** accepted (2026-11-30)
+- **Context:** the project will become a toolkit that people extend in
+  every layer. Registries already make gateways, sources, plugins and
+  notifiers pluggable, but motion detection is wired into the core (`Frame`
+  fields, the worker, a `MotionConfig`). Adding pose, tracking or optical
+  flow (M3, [D-014](#d-014)) would mean editing the core for each one. The
+  planned pose-backend registry ([D-001](#d-001)) would have served only
+  fall detection.
+- **Decision:** add **M2.5** before M3:
+    1. A **detector stage**: a `detectors` registry. Detectors declare
+       `provides` / `requires` typed annotation keys, are ordered by
+       dependency per camera, and add annotations to an immutable frame.
+       Motion becomes the first detector. Pose runtimes become detectors that
+       provide `PEOPLE`, replacing the pose-backend registry.
+    2. **Plugins declare `requires`**; startup fails when a camera's
+       detectors don't provide a plugin's needs. Nothing is added implicitly.
+    3. A stable public **`ipcam.sdk`**, and an **`ipcam.testing`** kit with
+       contract tests for every component kind.
+    4. **`ipcam new <kind> <name>`** scaffolding, plus an example external
+       package that CI installs and tests.
+- **Consequences:** M3's pose, tracker and fall plugin are written once
+  against the new contracts. The config schema changes: `motion:` moves
+  under `detectors:`. While the project is pre-release, the old key fails
+  with a message saying how to migrate, and isn't silently accepted. The
+  SDK is a compatibility promise, so changing it needs a decision record.

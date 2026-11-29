@@ -14,7 +14,7 @@ gateway. Adding a new kind of camera never touches ipcam.
 home machine. It is chosen because it is a single small binary, supports every
 ingest protocol below (pull **and** push), has per-path authentication, and a
 control API (v3) for listing paths and their readiness. See
-[D-005](decisions.md#d-005).
+[D-005](../decisions.md#d-005).
 
 **go2rtc** (also embedded in Frigate) is a planned alternative. ipcam reaches
 the gateway only through a small `MediaGateway` interface with its own
@@ -53,7 +53,7 @@ camera id:
 rtsp://<gateway>:8554/<camera_id>
 ```
 
-ipcam's [sources](ipcam-service.md#frame-flow) read that URL; Frigate and
+ipcam's [sources](../analysis/ipcam-service.md#frame-flow) read that URL; Frigate and
 Home Assistant live view are further readers.
 
 ## `MediaGateway` interface (ipcam side)

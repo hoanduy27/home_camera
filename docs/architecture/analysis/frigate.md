@@ -5,8 +5,8 @@
 [Frigate](https://frigate.video) is the NVR.
 
 - **Optional.** The system works without Frigate; it adds recording and an
-  NVR UI. See [D-005](decisions.md#d-005).
-- **Input:** reads each camera from the [media gateway](media-gateway.md)
+  NVR UI. See [D-005](../decisions.md#d-005).
+- **Input:** reads each camera from the [media gateway](../ingest/media-gateway.md)
   (`rtsp://<gateway>:8554/<camera_id>`), never from the camera directly.
 - **Detection:** person detection using whichever detector suits the host —
   OpenVINO on Intel CPUs/iGPUs, a Coral TPU, an NVIDIA GPU, or plain CPU.

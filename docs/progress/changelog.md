@@ -5,6 +5,23 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M2.5 planned: contributor toolkit (D-015).** ipcam is to become a
+  toolkit people extend in every layer. Before M3, motion moves out of the
+  core into a new **detector stage**: typed annotations with `provides` /
+  `requires`, ordered per camera. Pose and tracking become detectors, and
+  plugins declare what they need. Also planned: a public `ipcam.sdk`, contract
+  tests in `ipcam.testing`, `ipcam new` scaffolding and an example external
+  package. New architecture pages: *Detectors* (`motion`, `yolo_pose`,
+  `tracker`) and *Contributing*. M3 is refined to build on this. Pose:
+  both YOLO-pose (AGPL weights, user-supplied) and RTMO (Apache-2.0) are
+  built in M3, and the default is chosen from real test results.
+- **Architecture docs grouped by layer.** Pages now sit under *Ingest*
+  (media gateway), *Analysis* (ipcam service, Frigate), *Plugins* (plugin
+  model and motion detection, plus one page per plugin: `first_activity`,
+  `inactivity`, fall detection) and *Alerting & access* (Home Assistant,
+  remote access); *Decisions* stays as the cross-layer log. *Example setup*
+  moved to *Deployment*, which describes concrete hardware. The overview has
+  a layer table and a diagram grouped by layer.
 - **M2 done.** Live test with the real camera through the gateway, ipcam in
   its container: "Up and moving" (info), "No movement for 2 min" (warning,
   with snapshot) and "Movement again" (info) all reached the phone via ntfy,

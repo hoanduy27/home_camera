@@ -33,12 +33,16 @@ hand or use pip.
 
 ## Layout
 
-- `src/ipcam/` — package (src layout). Planned modules: `registry`, `events`,
-  `config`, `dispatcher`, `pipeline`, `heartbeat`, `cli`, and subpackages
-  `sources/`, `pose/`, `plugins/`, `notifiers/`.
+- `src/ipcam/` — package (src layout): core modules (`registry`, `events`,
+  `frames`, `config`, `dispatcher`, `pipeline`, `runtime`, `heartbeat`,
+  `api`, `cli`) and one subpackage per component kind: `gateways/`,
+  `sources/`, `detectors/`, `plugins/`, `notifiers/`. `sdk/` is the stable
+  public API for components; `testing/` holds fakes and contract tests.
 - `tests/` — pytest, mirrors the package structure.
-- `docs/` — Zensical site (`zensical.toml`): `architecture/`, `progress/`,
-  `caveats.md`, `deployment.md`, `development.md`; custom JS/CSS in
+- `docs/` — Zensical site (`zensical.toml`): `architecture/` grouped by
+  layer (`ingest/`, `analysis/`, `plugins/`, `alerting/`, plus `index.md`
+  overview and `decisions.md`), `progress/`, `deployment/` (guide and
+  `example-setup.md`), `caveats.md`, `development.md`; custom JS/CSS in
   `docs/assets/` (registered via `extra_javascript`/`extra_css`). Any docs
   JS gets browser tests in `tests/e2e/` (marker `e2e`, `uv run task docs:e2e`).
 - `Dockerfile`, `docker-compose.yml`, `deploy/` — container stack. Committed
@@ -58,17 +62,25 @@ hand or use pip.
   and flake8 `WPS432` (numbers anywhere); silencing either with `noqa` fails
   `task lint`. Keyword-argument defaults are fine — the parameter name is
   the name. Tests may use literal expected values.
-- **Registry pattern:** gateways, sources, plugins, pose backends and notifiers register
+- **Registry pattern:** gateways, sources, detectors, plugins and notifiers register
   via a decorator on the shared `Registry[T]`. Never maintain lists of
   built-ins: a registry auto-imports every non-`_` module of its `package`.
   Helpers that must not be imported that way go in `_private` modules.
   Third-party components register via entry points
-  (`ipcam.gateways`, `ipcam.sources`, `ipcam.plugins`, `ipcam.pose`,
-  `ipcam.notifiers`).
+  (`ipcam.gateways`, `ipcam.sources`, `ipcam.detectors`, `ipcam.plugins`,
+  `ipcam.notifiers`). The core never names a component.
+- **Detectors produce facts, plugins decide.** Detectors declare `provides`
+  / `requires` annotation keys; plugins declare `requires`. Never add fields
+  to `Frame` for a new fact: add an annotation key. Components import only
+  from `ipcam.sdk` (built-ins may use their own subpackage's private helpers);
+  changing `ipcam.sdk` needs a decision record (D-015).
+- **Every component kind has contract tests** in `ipcam.testing`; a new
+  component subclasses its contract in its test module.
   Constructors take explicit keyword arguments (no `**kwargs`) so config typos
   fail at startup.
 - Keep detection logic **pure** (e.g. `FallAnalyzer` takes timestamps +
-  keypoints) so it is unit-testable without models or video.
+  tracks) so it is unit-testable without models or video. Model runtimes
+  (OpenVINO, PyTorch) are optional extras imported inside their detector.
 - Secrets only via `${ENV}` in YAML config, never committed. **Never log
   URLs or values containing tokens/passwords.** `task secrets` must pass;
   silence a genuine false positive by fingerprint in `.betterleaksignore`,
@@ -104,7 +116,8 @@ Docs are part of every change, not an afterthought. A change is not done until:
 2. **Architecture reflects reality.** If a change adds, removes or alters a
    component, interface, data flow, config key or runtime dependency, update
    the matching page under `docs/architecture/` — the overview for anything
-   cross-cutting, the deep-dive page for details. Update a page's
+   cross-cutting, the deep-dive page in its layer folder for details. Each
+   plugin has its own page under `docs/architecture/plugins/`. Update a page's
    `Status` admonition when its component moves from planned to built.
 3. **Decisions are recorded.** A choice between alternatives (library,
    runtime, protocol, deployment) gets a new `D-NNN` entry in
@@ -121,7 +134,7 @@ interfaces).
 camera, phone app, ONVIF device, …) and any Linux host. Docs describe roles
 and requirements ("a camera that streams RTSP", "an Intel iGPU, if present"),
 not specific models. Concrete devices (the J7 Prime phone, the Inspiron
-laptop) appear **only** in `docs/architecture/example-setup.md`, as examples.
+laptop) appear **only** in `docs/deployment/example-setup.md`, as examples.
 The same applies to code: no device-specific URLs, paths or assumptions
 outside example configs.
 

@@ -5,8 +5,8 @@
     heartbeat, REST API), Home Assistant, optional Frigate.
 
 Everything runs with Docker Compose on one always-on Linux machine in the
-home. See [Architecture](architecture/index.md) for how the pieces fit and
-[Example setup](architecture/example-setup.md) for one concrete machine.
+home. See [Architecture](../architecture/index.md) for how the pieces fit and
+[Example setup](example-setup.md) for one concrete machine.
 
 ## Files
 
@@ -116,7 +116,7 @@ causes packet loss and a **viewer delay that grows over time**. Start from:
 Check the result in the gateway: `docker compose logs mediamtx` should show
 no recurring `RTP packets lost` warnings for the camera, and
 `uv run task gateway:test` should pass. See
-[Example setup](architecture/example-setup.md#measured-behaviour-2026-11-29)
+[Example setup](example-setup.md#measured-behaviour-2026-11-29)
 for measured numbers from a phone camera.
 
 ## Adding a camera
@@ -144,7 +144,7 @@ for measured numbers from a phone camera.
 | 8971/tcp | Frigate UI (profile `nvr`) | LAN / tailnet |
 
 Never forward these ports on the router; remote access goes through
-[Tailscale](architecture/remote-access.md).
+[Tailscale](../architecture/alerting/remote-access.md).
 
 ## Updating
 

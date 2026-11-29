@@ -10,4 +10,4 @@
 - Family install Tailscale and the HA Companion app on their phones.
 
 Cloudflare Access was considered but works poorly with the HA mobile app
-(see [decisions](decisions.md)).
+(see [decisions](../decisions.md)).
