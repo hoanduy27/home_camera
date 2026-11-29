@@ -1,7 +1,16 @@
 """``tracker``: follow each person across frames with a stable ``track_id``.
 
-Greedy association on box IoU; when two candidate matches overlap about
-equally, the one whose keypoints moved less wins. Pure NumPy, no model.
+Two greedy stages, as in ByteTrack:
+
+1. **Box IoU.** When two candidate matches overlap about equally, the one
+   whose keypoints moved less wins.
+2. **Body distance**, for what stage 1 left unmatched. The body point (hip
+   midpoint, else box centre) may move at most ``max_body_distance`` body
+   lengths (the longer side of the track's box). This is shape-invariant: a
+   fall turns a tall box into a wide one (IoU ~0.1) while the hips move
+   less than one body length, so the fallen person keeps their track.
+
+Pure NumPy, no model.
 """
 
 import math
@@ -11,10 +20,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from ipcam.sdk import Annotations, Detector, DetectorContext, Frame, detectors
-from ipcam.sdk.annotations import PEOPLE, TRACKS, Person, Track
+from ipcam.sdk.annotations import PEOPLE, TRACKS, Keypoint, Person, Track
 
 IOU_TIE_STEP = 0.05
 """IoUs within the same step of this size count as a tie, decided by keypoint distance."""
+HIPS = (Keypoint.LEFT_HIP, Keypoint.RIGHT_HIP)
+HALF = 0.5
 
 
 @dataclass(slots=True)
@@ -46,6 +57,20 @@ def keypoint_distance(a: Person, b: Person, min_score: float) -> float:
     return float(distances.mean()) / diagonal
 
 
+def body_point(person: Person, min_score: float) -> np.ndarray:
+    """Hip midpoint from the confident hips, else the box centre."""
+    confident = [i for i in HIPS if person.keypoint_scores[i] >= min_score]
+    if confident:
+        return person.keypoints[confident].mean(axis=0)
+    x1, y1, x2, y2 = person.box
+    return np.array([(x1 + x2) * HALF, (y1 + y2) * HALF], np.float32)
+
+
+def body_length(person: Person) -> float:
+    """The longer side of the box: the same whether upright or lying."""
+    return max(person.width, person.height)
+
+
 @detectors.register("tracker")
 class Tracker(Detector):
     """Provides ``TRACKS`` from ``PEOPLE``.
@@ -65,6 +90,7 @@ class Tracker(Detector):
         *,
         max_missed_s: float = 5.0,
         min_iou: float = 0.3,
+        max_body_distance: float = 1.0,
         keypoint_min_score: float = 0.3,
     ) -> None:
         """Configure the association.
@@ -72,7 +98,9 @@ class Tracker(Detector):
         Args:
             context: Camera and instance names.
             max_missed_s: How long a track lives on without a matching detection.
-            min_iou: Least box overlap for a detection to continue a track.
+            min_iou: Least box overlap for a detection to continue a track (stage 1).
+            max_body_distance: Furthest a track's body point may move, in body
+                lengths, to continue it without overlap (stage 2; 0 disables it).
             keypoint_min_score: Keypoints below this confidence are ignored for tie-breaks.
 
         Raises:
@@ -85,11 +113,15 @@ class Tracker(Detector):
         if not 0 < min_iou <= 1:
             msg = "min_iou must be within (0, 1]"
             raise ValueError(msg)
+        if max_body_distance < 0:
+            msg = "max_body_distance must be >= 0"
+            raise ValueError(msg)
         if not 0 <= keypoint_min_score <= 1:
             msg = "keypoint_min_score must be within [0, 1]"
             raise ValueError(msg)
         self.max_missed_s = max_missed_s
         self.min_iou = min_iou
+        self.max_body_distance = max_body_distance
         self.keypoint_min_score = keypoint_min_score
         self._tracks: dict[int, _State] = {}
         self._next_id = 1
@@ -142,7 +174,30 @@ class Tracker(Detector):
             if index not in matches and track_id not in used:
                 matches[index] = track_id
                 used.add(track_id)
+        self._associate_by_distance(people, matches, used)
         return matches
+
+    def _associate_by_distance(
+        self, people: tuple[Person, ...], matches: dict[int, int], used: set[int]
+    ) -> None:
+        """Stage 2: pair leftovers whose body point moved least, within the gate."""
+        pairs = []
+        for track_id, state in self._tracks.items():
+            if track_id in used:
+                continue
+            origin = body_point(state.person, self.keypoint_min_score)
+            reach = self.max_body_distance * body_length(state.person)
+            for index, person in enumerate(people):
+                if index in matches:
+                    continue
+                moved = float(np.linalg.norm(body_point(person, self.keypoint_min_score) - origin))
+                if moved <= reach:
+                    pairs.append((moved, track_id, index))
+        pairs.sort()
+        for _, track_id, index in pairs:
+            if index not in matches and track_id not in used:
+                matches[index] = track_id
+                used.add(track_id)
 
     def reset(self) -> None:
         """Drop every track; ids start again from 1."""

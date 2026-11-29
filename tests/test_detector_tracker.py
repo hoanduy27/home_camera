@@ -5,7 +5,7 @@ import pytest
 
 from ipcam import testing
 from ipcam.detectors import DetectorContext, detectors
-from ipcam.detectors.tracker import Tracker, iou, keypoint_distance
+from ipcam.detectors.tracker import Tracker, body_length, body_point, iou, keypoint_distance
 from ipcam.sdk.annotations import PEOPLE, TRACKS, Person
 from ipcam.testing import make_person
 
@@ -53,10 +53,42 @@ def test_track_returns_after_a_short_miss():
     assert back[0].first_seen == 0
 
 
-def test_low_overlap_starts_a_new_track():
-    tracker = Tracker(CONTEXT, min_iou=0.5, max_missed_s=0)
+def test_low_overlap_without_distance_stage_starts_a_new_track():
+    tracker = Tracker(CONTEXT, min_iou=0.5, max_missed_s=0, max_body_distance=0)
     step(tracker, 0, make_person((0.0, 0, 50, 100)))
     assert ids(step(tracker, 1, make_person((40.0, 0, 90, 100)))) == [(2, True)]
+
+
+def test_a_fall_keeps_its_track_although_the_boxes_barely_overlap():
+    tracker = Tracker(CONTEXT)
+    upright, fallen = (300.0, 100.0, 380.0, 400.0), (220.0, 340.0, 520.0, 400.0)
+    step(tracker, 0, make_person(upright))
+    assert iou(upright, fallen) < tracker.min_iou
+    assert ids(step(tracker, 0.5, make_person(fallen, pose="lying"))) == [(1, True)]
+
+
+def test_someone_far_away_starts_a_new_track():
+    tracker = Tracker(CONTEXT, max_missed_s=0)
+    step(tracker, 0, make_person((0.0, 0, 50, 100)))  # body length 100
+    assert ids(step(tracker, 1, make_person((200.0, 0, 250, 100)))) == [(2, True)]
+
+
+def test_distance_stage_pairs_the_closest_and_spares_matched_tracks():
+    tracker = Tracker(CONTEXT)
+    standing, bystander = (300.0, 100.0, 380.0, 400.0), (420.0, 100.0, 500.0, 400.0)
+    step(tracker, 0, make_person(standing), make_person(bystander))
+    fallen = make_person((220.0, 340.0, 520.0, 400.0), pose="lying")
+    tracks = step(tracker, 0.5, fallen, make_person(bystander))
+    by_id = {t.track_id: t.person for t in tracks}
+    assert by_id[1] is fallen  # closer to the faller's hips than to the bystander's
+    assert by_id[2].box == bystander  # IoU-matched first, untouched by stage 2
+    assert len(tracks) == 2
+
+
+def test_body_point_falls_back_to_the_box_centre():
+    hidden = make_person((0.0, 0.0, 40.0, 100.0), keypoint_score=0.0)
+    assert body_point(hidden, 0.3).tolist() == [20.0, 50.0]
+    assert body_length(hidden) == 100.0
 
 
 def test_keypoints_break_iou_ties():
@@ -96,4 +128,20 @@ def test_registered():
 class TestTrackerContract(testing.DetectorContract):
     component = Tracker
     name = "tracker"
-    invalid_options = ({"max_missed_s": -1}, {"min_iou": 0}, {"keypoint_min_score": 2})
+    invalid_options = (
+        {"max_missed_s": -1},
+        {"min_iou": 0},
+        {"max_body_distance": -1},
+        {"keypoint_min_score": 2},
+    )
+
+
+def test_distance_stage_gives_a_track_to_one_detection_only():
+    tracker = Tracker(CONTEXT, min_iou=0.9)
+    step(tracker, 0, make_person((300.0, 100.0, 380.0, 400.0)))
+    near = make_person((320.0, 120.0, 400.0, 420.0))  # IoU < 0.9, but close
+    nearer = make_person((310.0, 110.0, 390.0, 410.0))
+    tracks = step(tracker, 0.5, near, nearer)
+    by_id = {t.track_id: t.person for t in tracks}
+    assert by_id[1] is nearer
+    assert by_id[2] is near  # the loser starts its own track
