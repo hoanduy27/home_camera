@@ -10,6 +10,11 @@ Two greedy stages, as in ByteTrack:
    fall turns a tall box into a wide one (IoU ~0.1) while the hips move
    less than one body length, so the fallen person keeps their track.
 
+A new track is *tentative* until it is matched in a second frame; a
+tentative track that misses its next frame is dropped at once (ByteTrack's
+unconfirmed tracks). Otherwise a one-frame duplicate detection would live on
+for ``max_missed_s`` and could steal the real person's next detection.
+
 Pure NumPy, no model.
 """
 
@@ -26,6 +31,8 @@ IOU_TIE_STEP = 0.05
 """IoUs within the same step of this size count as a tie, decided by keypoint distance."""
 HIPS = (Keypoint.LEFT_HIP, Keypoint.RIGHT_HIP)
 HALF = 0.5
+CONFIRM_HITS = 2
+"""Frames a track must be matched in before it survives a miss."""
 
 
 @dataclass(slots=True)
@@ -33,6 +40,7 @@ class _State:
     person: Person
     first_seen: float
     last_seen: float
+    hits: int = 1
 
 
 def iou(a: tuple[float, ...], b: tuple[float, ...]) -> float:
@@ -75,7 +83,8 @@ def body_length(person: Person) -> float:
 class Tracker(Detector):
     """Provides ``TRACKS`` from ``PEOPLE``.
 
-    A track survives *max_missed_s* without a match (reported with
+    A confirmed track (matched in two frames or more) survives
+    *max_missed_s* without a match (reported with
     ``matched=False`` and its last detection), because a fallen person is
     often partly hidden or poorly detected. Track ids are never reused
     within a run; :meth:`reset` (after a reconnect) drops every track.
@@ -141,9 +150,11 @@ class Tracker(Detector):
             else:
                 state = self._tracks[track_id]
                 state.person, state.last_seen = person, now
+                state.hits += 1
             matched_tracks.add(track_id)
         for track_id in [t for t in self._tracks if t not in matched_tracks]:
-            if now - self._tracks[track_id].last_seen > self.max_missed_s:
+            state = self._tracks[track_id]
+            if state.hits < CONFIRM_HITS or now - state.last_seen > self.max_missed_s:
                 del self._tracks[track_id]
         tracks = tuple(
             Track(

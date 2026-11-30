@@ -37,20 +37,38 @@ def test_missed_detections_keep_the_track_then_expire():
     tracker = Tracker(CONTEXT, max_missed_s=2)
     box = (10.0, 10.0, 60.0, 160.0)
     step(tracker, 0, make_person(box))
+    step(tracker, 0.5, make_person(box))
     assert ids(step(tracker, 1)) == [(1, False)]  # missing, kept with its last detection
-    assert ids(step(tracker, 2)) == [(1, False)]
-    assert ids(step(tracker, 2.5)) == []  # gone after max_missed_s
-    assert ids(step(tracker, 3, make_person(box))) == [(2, True)]  # ids are never reused
+    assert ids(step(tracker, 2.5)) == [(1, False)]
+    assert ids(step(tracker, 3)) == []  # gone after max_missed_s
+    assert ids(step(tracker, 3.5, make_person(box))) == [(2, True)]  # ids are never reused
 
 
 def test_track_returns_after_a_short_miss():
     tracker = Tracker(CONTEXT, max_missed_s=5)
     box = (10.0, 10.0, 60.0, 160.0)
     step(tracker, 0, make_person(box))
+    step(tracker, 0.5, make_person(box))
     step(tracker, 1)
     back = step(tracker, 3, make_person(box))
     assert ids(back) == [(1, True)]
     assert back[0].first_seen == 0
+
+
+def test_a_one_frame_duplicate_does_not_outlive_its_frame():
+    # A pose model's spurious second box for the same person: tentative, so it
+    # can't linger and steal the person's next detection after a gap.
+    tracker = Tracker(CONTEXT)
+    person, duplicate = (300.0, 0.0, 380.0, 300.0), (240.0, 0.0, 480.0, 300.0)
+    step(tracker, 0, make_person(person))
+    step(tracker, 0.5, make_person(person))
+    assert ids(step(tracker, 1, make_person(person), make_person(duplicate))) == [
+        (1, True),
+        (2, True),
+    ]
+    assert ids(step(tracker, 1.5)) == [(1, False)]  # the duplicate is dropped at once
+    fallen = make_person((300.0, 220.0, 520.0, 300.0), pose="lying")
+    assert ids(step(tracker, 2.5, fallen)) == [(1, True)]
 
 
 def test_low_overlap_without_distance_stage_starts_a_new_track():

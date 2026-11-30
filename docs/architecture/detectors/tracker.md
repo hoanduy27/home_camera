@@ -24,6 +24,12 @@ person's hip height over time, even when someone else walks through.
   `max_missed_s` without a match (default a few seconds), because a fallen
   person is often partly hidden or detected poorly. `Track.last_seen` tells
   plugins how fresh it is.
+- **New tracks are tentative** until matched in a second frame. A tentative
+  track that misses its next frame is dropped at once (ByteTrack's
+  unconfirmed tracks). Pose models sometimes emit a one-frame duplicate box
+  for a person; otherwise it would live on for `max_missed_s` and could take
+  the real person's next detection after a gap (seen live: a fall lost two
+  frames to motion blur, and the duplicate took over the fallen person).
 - Track ids are never reused within a run. `reset()` (after a reconnect)
   drops all tracks, and ids start again from 1.
 - `/cameras` shows the number of live tracks.
