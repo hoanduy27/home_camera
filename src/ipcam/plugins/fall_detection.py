@@ -1,6 +1,6 @@
 """``fall_detection``: alert the family when someone falls and stays down."""
 
-from ipcam.plugins._fall import FallAnalyzer, FallKind
+from ipcam.plugins._fall import FallAnalyzer, FallKind, HeuristicScorer
 from ipcam.sdk import Event, Frame, Plugin, PluginContext, Severity, plugins
 from ipcam.sdk.annotations import TRACKS
 
@@ -30,32 +30,37 @@ class FallDetection(Plugin):
         *,
         confirm_s: float = 10.0,
         recover_s: float = 3.0,
+        vanish_s: float = 3.0,
         drop_fraction: float = 0.3,
-        drop_window_s: float = 1.5,
-        posture_window_s: float = 3.0,
+        drop_window_s: float = 2.0,
         lying_angle_deg: float = 60.0,
         upright_angle_deg: float = 30.0,
         lying_aspect: float = 1.0,
+        lying_height: float = 0.5,
+        min_lying_cues: int = 2,
         keypoint_min_score: float = 0.3,
     ) -> None:
-        """Options are the analyser's (see :class:`~ipcam.plugins._fall.FallAnalyzer`)."""
+        """Options are the analyser's and its heuristic scorer's (see ``ipcam.plugins._fall``)."""
         super().__init__(context)
-        self.analyzer = FallAnalyzer(
-            confirm_s=confirm_s,
-            recover_s=recover_s,
+        scorer = HeuristicScorer(
             drop_fraction=drop_fraction,
             drop_window_s=drop_window_s,
-            posture_window_s=posture_window_s,
             lying_angle_deg=lying_angle_deg,
             upright_angle_deg=upright_angle_deg,
             lying_aspect=lying_aspect,
+            lying_height=lying_height,
+            min_lying_cues=min_lying_cues,
             keypoint_min_score=keypoint_min_score,
+        )
+        self.analyzer = FallAnalyzer(
+            scorer, confirm_s=confirm_s, recover_s=recover_s, vanish_s=vanish_s
         )
 
     def process(self, frame: Frame) -> list[Event]:
         """See :meth:`ipcam.sdk.Plugin.process`."""
         events = []
-        for change in self.analyzer.update(frame.monotonic, frame[TRACKS]):
+        height, width = frame.image.shape[:2]
+        for change in self.analyzer.update(frame.monotonic, frame[TRACKS], (width, height)):
             type_, severity, title = _EVENTS[change.kind]
             local = frame.time.astimezone(self.context.tz)
             message = (

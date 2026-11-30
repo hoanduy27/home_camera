@@ -1,8 +1,9 @@
-"""FallAnalyzer (pure) and the fall_detection plugin, on synthetic tracks.
+"""FallAnalyzer (pure), its heuristic scorer and the fall_detection plugin, on synthetic tracks.
 
-Geometry: a person 300 px tall standing in a 640x480 frame has hips at
-y = 256. Lying on the floor puts the hips near y = 370 (a drop of ~114 px,
-over the default 0.3 x 300 = 90 px), torso horizontal.
+Geometry: a person standing in a 300 px tall box has hips at y = 256 and
+``H`` = 300. Every cue is a fraction of ``H``. Lying on the floor
+(``ON_FLOOR``, 300 x 60) loses 0.8 H of box height and top edge and drops
+the hips ~0.38 H: a collapse score of ~0.66, well over 0.3.
 """
 
 from datetime import timedelta
@@ -15,18 +16,30 @@ from ipcam import testing
 from ipcam.dispatcher import Dispatcher, Route
 from ipcam.events import Severity
 from ipcam.plugins import PluginContext
-from ipcam.plugins._fall import FallAnalyzer, FallEvent, FallKind, Phase
+from ipcam.plugins._fall import (
+    Evidence,
+    FallAnalyzer,
+    FallEvent,
+    FallKind,
+    HeuristicScorer,
+    Observation,
+    Phase,
+)
 from ipcam.plugins.fall_detection import FallDetection
 from ipcam.sdk.annotations import TRACKS, Keypoint, Person, Track
 from ipcam.testing import RecordingNotifier, make_person
 
 FPS_STEP = 0.5  # analysis_fps 2
+FRAME = (640, 480)
 
 STANDING = (300.0, 100.0, 380.0, 400.0)
 ON_FLOOR = (220.0, 340.0, 520.0, 400.0)
 CROUCHED = (300.0, 200.0, 380.0, 500.0)  # same upright skeleton, 100 px lower
-LOW_SOFA = (200.0, 300.0, 500.0, 360.0)  # lying, hips ~330: a 74 px drop
-FLOOR_LEVEL_BED = (220.0, 330.0, 520.0, 390.0)  # lying, hips ~360: a 104 px drop
+SITTING_ON_FLOOR = (290.0, 280.0, 390.0, 400.0)  # torso upright, 0.4 H tall
+LOW_SOFA = (200.0, 300.0, 500.0, 360.0)  # lying on a raised sofa
+FLOOR_LEVEL_BED = (220.0, 330.0, 520.0, 390.0)
+END_ON = (260.0, 300.0, 420.0, 400.0)  # fell toward the camera: short, wide box
+FROM_ABOVE = (220.0, 230.0, 520.0, 300.0)  # lying; the hips barely moved in the image
 
 
 def standing(box=STANDING) -> Person:
@@ -37,20 +50,20 @@ def lying(box=ON_FLOOR) -> Person:
     return make_person(box, pose="lying")
 
 
-def track(track_id: int, person: Person | None, t: float) -> Track | None:
+def track(track_id: int, person: Person | None, t: float, first_seen: float = 0.0) -> Track | None:
     if person is None:
         return None
-    return Track(track_id=track_id, person=person, first_seen=0.0, last_seen=t, matched=True)
+    return Track(track_id=track_id, person=person, first_seen=first_seen, last_seen=t, matched=True)
 
 
-def run(analyzer: FallAnalyzer, script) -> list[tuple[str, int, float]]:
+def run(analyzer: FallAnalyzer, script, frame_size=FRAME) -> list[tuple[str, int, float]]:
     """Feed ``script(t) -> {track_id: Person | None}`` every 0.5 s; return (kind, id, t)."""
     events: list[FallEvent] = []
     t = 0.0
     while t <= script.end:
         people = script(t)
         tracks = [tr for tid, p in people.items() if (tr := track(tid, p, t)) is not None]
-        events += analyzer.update(t, tracks)
+        events += analyzer.update(t, tracks, frame_size)
         t += FPS_STEP
     return [(e.kind.value, e.track_id, e.time) for e in events]
 
@@ -66,7 +79,7 @@ class Script:
     def person(self, t: float) -> Person | None:
         for until, make in self.segments:
             if t < until:
-                return make(t) if callable(make) and make is not None else None
+                return make(t) if make is not None else None
         return None
 
     def __call__(self, t: float) -> dict[int, Person | None]:
@@ -79,6 +92,10 @@ def stand(_t):
 
 def fall(_t):
     return lying()
+
+
+def pose(box, kind="standing"):
+    return lambda _t: make_person(box, pose=kind)
 
 
 # ---------------------------------------------------------------- the main path
@@ -115,47 +132,113 @@ def test_unmatched_tracks_do_not_reset_the_timer_either():
     assert analyzer.update(15.0, [kept])[0].kind is FallKind.CONFIRMED
 
 
+# ---------------------------------------------------------------- live-session root causes
+
+
+def test_seen_from_above_the_box_collapses_though_the_hips_barely_drop():
+    # Root cause 1: the hips move 0.03 H in the image; height and head drop do the work.
+    script = Script((5, stand), (60, pose(FROM_ABOVE, "lying")), end=16)
+    analyzer = FallAnalyzer(confirm_s=10)
+    scorer = HeuristicScorer()
+    hip_drop = scorer.posture(lying(FROM_ABOVE)).hip_y - scorer.posture(standing()).hip_y
+    assert hip_drop < 0.1 * 300
+    assert run(analyzer, script) == [("suspected", 1, 5.0), ("confirmed", 1, 15.0)]
+
+
+def test_a_fall_toward_the_camera_keeps_the_torso_vertical_but_the_box_wide_and_low():
+    # Root cause 2: the 2D torso angle stays ~0 deg; it must not overrule the box.
+    scorer = HeuristicScorer()
+    end_on = scorer.posture(make_person(END_ON))
+    assert end_on.torso_angle == pytest.approx(0, abs=1)
+    assert scorer.lying_cues(end_on, scale=300) == 2  # wide and low
+    script = Script((5, stand), (60, pose(END_ON)), end=16)
+    assert run(FallAnalyzer(confirm_s=10), script) == [
+        ("suspected", 1, 5.0),
+        ("confirmed", 1, 15.0),
+    ]
+
+
+def test_collapse_then_vanished_in_place_is_suspicious():
+    # Root cause 3: the detector loses the person right after the collapse.
+    crumpled = (300.0, 250.0, 400.0, 400.0)  # half height, not yet lying
+    script = Script((5, stand), (5.5, pose(crumpled)), (99, None), end=20)
+    events = run(FallAnalyzer(confirm_s=10, vanish_s=3), script)
+    assert events == [("suspected", 1, 8.0), ("confirmed", 1, 15.0)]  # timed from the collapse
+
+
+def test_vanishing_at_the_frame_edge_is_leaving_not_falling():
+    at_edge = (560.0, 250.0, 640.0, 400.0)
+    script = Script((5, lambda _t: standing((560.0, 100.0, 640.0, 400.0))),
+                    (5.5, pose(at_edge)), (99, None), end=20)  # fmt: skip
+    assert run(FallAnalyzer(), script) == []
+
+
+def test_vanishing_without_a_collapse_is_nothing():
+    script = Script((5, stand), (99, None), end=20)
+    assert run(FallAnalyzer(), script) == []
+
+
+def vanish_with(other: Person, other_first_seen: float) -> list:
+    """Track 1 collapses at 5 s and vanishes; track 2 is at the spot from 5.5 s."""
+    analyzer = FallAnalyzer(vanish_s=3)
+    events = []
+    for t in np.arange(0, 12, FPS_STEP):
+        tracks = []
+        if t < 5:
+            tracks.append(track(1, standing(), t))
+        elif t == 5:
+            tracks.append(track(1, make_person((300.0, 250.0, 400.0, 400.0)), t))
+        if t >= other_first_seen:
+            tracks.append(track(2, other, t, first_seen=other_first_seen))
+        events += analyzer.update(float(t), tracks, FRAME)
+    return [(e.kind.value, e.track_id) for e in events]
+
+
+def test_vanishing_where_someone_known_stands_is_a_duplicate_box_not_a_fall():
+    # The live slow lie-down: a wide duplicate box collapsed and vanished
+    # while the person's real track went on at the same spot.
+    assert vanish_with(standing((310.0, 120.0, 390.0, 400.0)), other_first_seen=0.0) == []
+
+
+def test_someone_new_at_the_spot_may_be_the_fallen_person_re_detected():
+    assert vanish_with(lying(), other_first_seen=6.0) == [("suspected", 1)]
+
+
 # ---------------------------------------------------------------- look-alikes
 
 
 def test_sitting_or_crouching_down_quickly_is_not_a_fall():
-    # The hips drop 100 px in half a second, but the torso stays upright.
-    script = Script((5, stand), (30, lambda _t: standing(CROUCHED)), end=30)
+    # The hips drop 100 px in half a second, but the box keeps its height.
+    script = Script((5, stand), (30, pose(CROUCHED)), end=30)
     analyzer = FallAnalyzer()
     assert run(analyzer, script) == []
-    assert analyzer._tracks[1].last_drop is not None  # a drop was seen; posture ruled it out
     assert analyzer.phase(1) is Phase.UPRIGHT
 
 
-def slow_lie_down(t: float) -> Person:
-    """Sit down over 4 s (hips 256 -> 330, torso upright), then lie on the sofa."""
-    if t < 9:
-        offset = 74 * min(1.0, (t - 5) / 4)
-        x1, y1, x2, y2 = STANDING
-        return standing((x1, y1 + offset, x2, y2 + offset))
-    return lying(LOW_SOFA)
-
-
-def test_lying_down_slowly_is_not_a_fall():
-    # The hips never drop 90 px within 1.5 s, so the lying posture that follows
-    # is not suspicious.
+def test_getting_down_in_two_steps_is_not_a_fall():
+    # The live slow lie-down: down to the floor fast (a collapse, but sitting
+    # upright), lying down only seconds later (lying, but no sudden drop).
     analyzer = FallAnalyzer()
-    assert run(analyzer, Script((5, stand), (60, slow_lie_down), end=40)) == []
-    assert analyzer._tracks[1].last_drop is None  # never a sudden drop
-    assert analyzer.is_lying(analyzer.posture(lying(LOW_SOFA)))  # though they did lie down
+    script = Script((5, stand), (8, pose(SITTING_ON_FLOOR)), (60, fall), end=30)
+    events = []
+    t = 0.0
+    collapsing = []
+    while t <= script.end:
+        events += analyzer.update(t, [track(1, script.person(t), t)], FRAME)
+        evidence = analyzer.evidence(1)
+        collapsing.append((t, evidence.collapsing, evidence.lying))
+        t += FPS_STEP
+    assert events == []
+    assert (5.0, True, False) in collapsing  # sat down fast: not lying
+    assert analyzer.evidence(1).lying  # though they did lie down
 
 
-def test_flopping_onto_a_low_sofa_is_not_a_fall_when_the_drop_is_small():
-    # Fast, but the hips only drop 74 px (< 0.3 x 300) onto a raised sofa.
-    script = Script((5, stand), (60, lambda _t: lying(LOW_SOFA)), end=30)
-    analyzer = FallAnalyzer()
-    assert run(analyzer, script) == []
-    assert analyzer._tracks[1].last_drop is None
-
-
-def test_known_false_alarm_dropping_quickly_onto_a_floor_level_bed():
-    # Documented limitation: lying down fast at floor level looks like a fall.
-    script = Script((5, stand), (60, lambda _t: lying(FLOOR_LEVEL_BED)), end=20)
+@pytest.mark.parametrize("box", [LOW_SOFA, FLOOR_LEVEL_BED])
+def test_known_false_alarm_lying_down_fast(box):
+    # Documented limitation: flopping onto a sofa or a floor-level bed is a
+    # standing-to-lying collapse; from a raised camera, furniture height is
+    # not measurable.
+    script = Script((5, stand), (60, pose(box, "lying")), end=20)
     assert [kind for kind, *_ in run(FallAnalyzer(confirm_s=10), script)] == [
         "suspected",
         "confirmed",
@@ -163,8 +246,10 @@ def test_known_false_alarm_dropping_quickly_onto_a_floor_level_bed():
 
 
 def test_someone_first_seen_lying_is_not_a_fall():
-    # No upright height to measure a drop against (e.g. already in bed).
-    assert run(FallAnalyzer(), Script((60, fall), end=30)) == []
+    # No upright height to measure a collapse against (e.g. already in bed).
+    analyzer = FallAnalyzer()
+    assert run(analyzer, Script((60, fall), end=30)) == []
+    assert analyzer.evidence(1).collapse is None
 
 
 def test_getting_up_after_a_suspicion_ends_it_quietly():
@@ -172,6 +257,30 @@ def test_getting_up_after_a_suspicion_ends_it_quietly():
     analyzer = FallAnalyzer(confirm_s=10, recover_s=3)
     assert run(analyzer, script) == [("suspected", 1, 5.0)]  # no confirmed, no recovered
     assert analyzer.phase(1) is Phase.UPRIGHT
+
+
+def test_leaning_while_getting_up_does_not_restart_the_recovery_clock():
+    leaning = (290.0, 160.0, 390.0, 400.0)  # neither upright nor lying
+
+    def lean(_t):
+        person = standing(leaning)
+        keypoints = person.keypoints.copy()
+        keypoints[[Keypoint.LEFT_SHOULDER, Keypoint.RIGHT_SHOULDER], 0] += 100  # ~35 deg
+        return Person(box=leaning, score=1.0, keypoints=keypoints,
+                      keypoint_scores=person.keypoint_scores)  # fmt: skip
+
+    script = Script((5, stand), (8, fall), (9, stand), (9.5, lean), (99, stand), end=30)
+    analyzer = FallAnalyzer(confirm_s=10, recover_s=3)
+    assert run(analyzer, script) == [("suspected", 1, 5.0)]
+    assert analyzer.phase(1) is Phase.UPRIGHT  # back by 12 s, before the 15 s confirmation
+
+
+def test_lying_again_restarts_the_recovery_clock():
+    up_at_8 = Script((5, stand), (8, fall), (99, stand), end=30)
+    assert len(run(FallAnalyzer(confirm_s=10, recover_s=6), up_at_8)) == 1  # back at 14 s
+    down_again = Script((5, stand), (8, fall), (10, stand), (10.5, fall), (99, stand), end=30)
+    events = run(FallAnalyzer(confirm_s=10, recover_s=6), down_again)
+    assert events == [("suspected", 1, 5.0), ("confirmed", 1, 15.0), ("recovered", 1, 16.5)]
 
 
 # ---------------------------------------------------------------- several people
@@ -190,31 +299,77 @@ def test_two_people_one_falls():
     assert analyzer.phase(2) is Phase.UPRIGHT
 
 
+# ---------------------------------------------------------------- a swappable scorer
+
+
+class ScriptedScorer:
+    """Stands in for a learned classifier: evidence by time."""
+
+    history_s = 1.0
+
+    def __init__(self, falls_at: float) -> None:
+        self.falls_at = falls_at
+        self.lengths: list[int] = []
+
+    def evidence(self, history):
+        self.lengths.append(len(history))
+        now = history[-1].time
+        down = now >= self.falls_at
+        return Evidence(collapsing=now == self.falls_at, lying=down, upright=not down)
+
+
+def test_the_scorer_is_swappable():
+    scorer = ScriptedScorer(falls_at=3.0)
+    analyzer = FallAnalyzer(scorer, confirm_s=5)
+    for t in np.arange(0, 10, FPS_STEP):
+        events = analyzer.update(float(t), [track(1, standing(), float(t))])
+        if events:
+            assert [(e.kind, e.time) for e in events] in (
+                [(FallKind.SUSPECTED, 3.0)],
+                [(FallKind.CONFIRMED, 8.0)],
+            )
+    assert analyzer.phase(1) is Phase.CONFIRMED
+    assert max(scorer.lengths) == 3  # history trimmed to history_s (1 s at 2 fps)
+
+
 # ---------------------------------------------------------------- details
 
 
-def test_posture_falls_back_to_the_box_without_shoulders():
-    analyzer = FallAnalyzer()
+def test_posture_without_shoulders():
+    scorer = HeuristicScorer()
     blind = lying()
     scores = blind.keypoint_scores.copy()
     scores[[Keypoint.LEFT_SHOULDER, Keypoint.RIGHT_SHOULDER]] = 0.0
     no_shoulders = Person(box=blind.box, score=1.0, keypoints=blind.keypoints.copy(),
                           keypoint_scores=scores)  # fmt: skip
-    posture = analyzer.posture(no_shoulders)
+    posture = scorer.posture(no_shoulders)
     assert posture.torso_angle is None
     assert posture.wide
-    assert analyzer.is_lying(posture)
-    assert not analyzer.is_upright(posture)
+    assert not scorer.is_upright(posture)
+    box_only = scorer.posture(make_person(ON_FLOOR, pose="lying", keypoint_score=0.0))
+    assert scorer.lying_cues(box_only, scale=None) == 1  # wide: not enough on its own
+    assert scorer.lying_cues(box_only, scale=300) == 2  # wide and low
 
 
 def test_posture_of_a_degenerate_skeleton():
     flat = Person(box=(0, 0, 10, 20), score=1.0, keypoints=np.zeros((17, 2), np.float32),
                   keypoint_scores=np.ones(17, np.float32))  # fmt: skip
-    posture = FallAnalyzer().posture(flat)
+    posture = HeuristicScorer().posture(flat)
     assert posture.torso_angle is None  # shoulders on the hips: no direction
     assert posture.hip_y == 0.0
     invisible = make_person(STANDING, keypoint_score=0.0)
-    assert FallAnalyzer().posture(invisible).hip_y is None
+    hidden = HeuristicScorer().posture(invisible)
+    assert hidden.hip_y is None
+    assert hidden.head_y is None
+
+
+def test_collapse_without_visible_hips_uses_the_box():
+    scorer = HeuristicScorer()
+    blind_floor = make_person(ON_FLOOR, pose="lying", keypoint_score=0.0)
+    history = [Observation(0.0, standing()), Observation(0.5, blind_floor)]
+    evidence = scorer.evidence(history)
+    assert evidence.collapse == pytest.approx(0.8)  # height and top edge only
+    assert evidence.collapsing
 
 
 def test_forgets_tracks_unseen_for_forget_s_and_reset():
@@ -223,6 +378,7 @@ def test_forgets_tracks_unseen_for_forget_s_and_reset():
     assert analyzer.phase(1) is Phase.UPRIGHT
     analyzer.update(11, [])
     assert analyzer.phase(1) is None
+    assert analyzer.evidence(1) is None
     analyzer.update(12, [track(2, standing(), 12)])
     analyzer.reset()
     assert analyzer.phase(2) is None
@@ -232,16 +388,30 @@ def test_forgets_tracks_unseen_for_forget_s_and_reset():
     ("kwargs", "message"),
     [
         ({"confirm_s": 0}, "confirm_s"),
-        ({"drop_fraction": -1}, "drop_fraction"),
+        ({"vanish_s": 0}, "vanish_s"),
         ({"recover_s": -1}, "recover_s"),
+    ],
+)
+def test_analyzer_rejects_invalid_options(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        FallAnalyzer(**kwargs)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"drop_fraction": -1}, "drop_fraction"),
+        ({"lying_height": 0}, "lying_height"),
         ({"lying_angle_deg": 20, "upright_angle_deg": 30}, "upright_angle_deg"),
         ({"lying_angle_deg": 120}, "lying_angle_deg"),
+        ({"min_lying_cues": 0}, "min_lying_cues"),
+        ({"min_lying_cues": 5}, "min_lying_cues"),
         ({"keypoint_min_score": 2}, "keypoint_min_score"),
     ],
 )
-def test_rejects_invalid_options(kwargs, message):
+def test_scorer_rejects_invalid_options(kwargs, message):
     with pytest.raises(ValueError, match=message):
-        FallAnalyzer(**kwargs)
+        HeuristicScorer(**kwargs)
 
 
 # ---------------------------------------------------------------- plugin
@@ -278,10 +448,28 @@ def test_plugin_emits_fall_events_with_severity_and_track():
     assert confirmed.time - suspected.time == timedelta(seconds=10)
 
 
+def test_plugin_passes_the_frame_size_for_the_edge_rule():
+    context = PluginContext("hall", "Hall", "fall_detection", tz=ZoneInfo("UTC"))
+    plugin = FallDetection(context)
+    height, width = testing.make_frame(0).image.shape[:2]
+    edge = (width - 80.0, 10.0, float(width), 90.0)
+    events = []
+    for i in range(30):
+        t = i * FPS_STEP
+        if t < 5:
+            tracks = (track(1, standing((width - 80.0, 0.0, float(width), height - 1.0)), t),)
+        elif t == 5:
+            tracks = (track(1, make_person(edge), t),)
+        else:
+            tracks = ()
+        events += plugin.process(testing.make_frame(t, annotations={TRACKS: tracks}))
+    assert events == []  # collapsed at the edge, then gone: left the view
+
+
 class TestFallDetectionContract(testing.PluginContract):
     component = FallDetection
     name = "fall_detection"
-    invalid_options = ({"confirm_s": 0}, {"recover_s": -1})
+    invalid_options = ({"confirm_s": 0}, {"recover_s": -1}, {"min_lying_cues": 9})
 
     def frames(self):
         return fall_frames(recover=False)
