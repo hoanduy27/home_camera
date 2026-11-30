@@ -5,6 +5,44 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M3: fall detection rebuilt on the live staged-fall session.** It
+  missed 5 of 6 real falls with `rtmo_pose` and 6 of 6 with `yolo_pose`
+  (0 false alarms). Root causes, each with a regression test on both
+  models' real detections (`tests/fixtures/pose-live-*.json`, boxes and
+  keypoints only, no footage):
+    - **The hip-drop gate vetoed every fall seen from above.** Hips travel
+      only 0.2–0.3 H in the image while the box collapses. A *collapse
+      score* (mean of box-height shrink, top-edge drop and hip drop, all in
+      units of the person's upright height) replaces it.
+    - **The torso angle overruled the box.** Falls toward the camera keep
+      the 2D torso at 7–43°. *Lying* now needs 2 of 4 cues (torso angle,
+      wide box, head at or below hips, box ≤ 0.5 H), and none vetoes.
+    - **A collapse followed by the person vanishing** (YOLO lost a
+      half-hidden fallen person for 28–40 s) now raises a suspicion when
+      they vanish in place: not at the frame edge, and nobody already
+      tracked is on the spot.
+    - **Standing to lying in one observation:** the collapse and the lying
+      posture must coincide (within the 2 s drop window). This is what
+      separates the live slow lie-down (kneel fast, lie down seconds later)
+      from a fall toward the camera with the same end posture. The old
+      "lying within 3 s of the drop" let it through on YOLO.
+    - **Tracker: tentative tracks.** A one-frame duplicate box lived on and
+      took over the fallen person after two frames were lost to motion blur.
+      New tracks are now dropped if they miss their second frame.
+    - **Recovery:** leaning forward while getting up no longer restarts the
+      clock; only lying down again does.
+    - **Swappable scorer:** `FallAnalyzer` takes a `FallScorer` (the
+      built-in `HeuristicScorer`), so a learned skeleton-sequence classifier
+      can replace it later.
+    - **Options:** `posture_window_s` is gone; added `vanish_s`,
+      `lying_height` and `min_lying_cues`. `drop_window_s` is now 2 s
+      (covering the frames lost to motion blur). `drop_fraction` stays 0.3.
+      On the live clips: falls score 0.33–0.43 where lying starts,
+      look-alikes ≤ 0.25. `rtmo_pose` confirms all 4 labelled falls, `b`
+      is suspected only, and the look-alikes are silent.
+    - **Known false alarm, widened:** lying down in one quick movement, onto
+      a sofa as well as a floor-level bed, looks like a fall (Safety caveats).
+
 - **M3 fixes from integration with the real models.**
     - **Tracker kept no identity through a fall (blocking):** on real
       YOLO-pose and RTMO output the upright and lying boxes overlap by
