@@ -32,7 +32,15 @@ def test_severity_is_ordered_and_prints_lowercase():
 
 
 def test_event_key():
-    assert make_event().key == ("living_room", "fall_detection", "fall.confirmed")
+    assert make_event().key == ("living_room", "fall_detection", "fall.confirmed", None)
+    assert make_event(subject="track:7").key[3] == "track:7"
+
+
+def test_subject_is_optional_in_json():
+    assert "subject" not in make_event().to_dict()
+    assert make_event(subject="track:7").to_dict()["subject"] == "track:7"
+    with pytest.raises(ValueError, match="subject"):
+        make_event(subject="")
 
 
 def test_event_ids_are_unique():

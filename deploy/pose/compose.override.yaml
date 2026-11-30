@@ -1,0 +1,22 @@
+# Pose detection (fall_detection): ipcam built with the OpenVINO runtime, and
+# the exported model mounted read-only. No weights are in the repo or the
+# image; see docs/architecture/detectors/pose.md, "Getting a model".
+#
+#   docker compose -f docker-compose.yml -f deploy/pose/compose.override.yaml up -d --build
+#
+# config.yaml then points a detector at the mounted path, e.g.
+#   detectors:
+#     people: {type: rtmo_pose, model: /models/rtmo-s, runtime: openvino}
+services:
+  ipcam:
+    build:
+      context: .
+      args:
+        EXTRAS: openvino        # add onnxruntime / ultralytics if a detector needs them
+    image: ipcam:local-openvino
+    volumes:
+      - ${IPCAM_MODELS_DIR:-./models}:/models:ro
+    # Intel iGPU for OpenVINO's GPU / AUTO device (optional; the host needs the
+    # GPU driver, and the container user access to the render group):
+    # devices:
+    #   - /dev/dri:/dev/dri

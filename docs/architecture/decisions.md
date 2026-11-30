@@ -5,7 +5,7 @@ substance — supersede it with a new one.
 
 ## D-001 — Run YOLO-pose via OpenVINO in production { #d-001 }
 
-- **Status:** proposed (2026-11-29)
+- **Status:** superseded by [D-019](#d-019) (2026-11-30)
 - **Context:** the target server is a small always-on machine whose RAM is
   shared with Frigate and Home Assistant, often with an Intel iGPU and no
   CUDA. `ultralytics` pulls in PyTorch (GBs on disk, ~1 GB+ RAM).
@@ -203,3 +203,74 @@ substance — supersede it with a new one.
   `Registry.unregister()` and `ipcam.testing.registered()` are new helpers
   too, but `Registry` is exported as a type, not for third-party mutation;
   `registered()` lives in the test kit.
+
+## D-017 — `PEOPLE` / `TRACKS` vocabulary in `ipcam.sdk.annotations` { #d-017 }
+
+- **Status:** accepted (2026-11-30)
+- **Context:** M3 adds the pose and tracker facts that
+  [D-015](#d-015)'s vocabulary table planned. They change the SDK, so they
+  are recorded.
+- **Decision:** `ipcam.sdk.annotations` exports `PEOPLE` (`tuple[Person, ...]`)
+  and `TRACKS` (`tuple[Track, ...]`), with `Person`, `Track`, `Keypoint`
+  (COCO-17 indices) and `KEYPOINT_COUNT`.
+    - `Person` holds a box `(x1, y1, x2, y2)` in frame pixels, a score,
+      `keypoints` (17 × 2) and `keypoint_scores` (17). The arrays are
+      read-only.
+    - `Track` holds `track_id`, the latest `person`, `first_seen`,
+      `last_seen` and `matched`.
+    - Detector `status()` keys `ms_mean` and `ms_p95` are reserved: the
+      stage sets them.
+- **Consequences:** any pose model that outputs COCO-17 keypoints can
+  provide `PEOPLE` without plugin changes. `ipcam.testing.make_person()`
+  builds standing or lying skeletons for tests.
+
+## D-018 — Optional event `subject`; cooldowns per subject { #d-018 }
+
+- **Status:** accepted (2026-11-30)
+- **Context:** cooldowns were keyed by `(camera, plugin, type)`. With
+  several people in view, a second person's `fall.confirmed` within the
+  30 s critical cooldown of the first was suppressed. Critical alerts are
+  where suppression hurts most.
+- **Decision:** `Event` gains an optional `subject` (e.g. `"track:7"`). The
+  cooldown key becomes `(camera, plugin, type, subject)`. `ipcam.event/v1`
+  gains the optional field `subject`, present only when set, so existing
+  payloads are unchanged and v1 stays compatible. `Plugin.event()` takes
+  `subject=`. `fall_detection` sets `track:<id>`; other plugins leave it
+  unset and behave as before.
+- **Consequences:** each person gets their own cooldown. A tracker that
+  splits one person into several tracks could send repeat alerts; that is
+  the safer error for falls.
+
+## D-019 — Default pose model: RTMO (`rtmo_pose`) on OpenVINO { #d-019 }
+
+- **Status:** accepted (2026-11-30). Supersedes [D-001](#d-001).
+- **Context:** M3 built two pose detectors so the default could be chosen by
+  measurement, not up front: `yolo_pose` (YOLO11n-pose, AGPL-3.0 weights,
+  OpenVINO IR) and `rtmo_pose` (RTMO-s, Apache-2.0, ONNX on OpenVINO or ONNX
+  Runtime). Both were replayed on a live staged-fall session from a raised
+  camera in a real room: six falls (toward the camera, sideways, partly hidden
+  under a chair, walking in, curled up), one quick fall, and sitting on a
+  chair, lying down slowly and picking something up.
+- **Evidence** (`ipcam replay --expect`, `fall.confirmed`, after the M3 fall
+  fixes):
+
+    | | Hits | Misses | False alarms | Cost per frame (laptop-class Intel CPU) |
+    |---|---|---|---|---|
+    | `rtmo_pose` (rtmo-s) | 5 | 0 | 0 | ~85–120 ms |
+    | `yolo_pose` (yolo11n-pose) | 4 | 1 | 0 | ~40–65 ms |
+
+    YOLO's miss is a detector failure: it lost a person lying partly
+    hidden under a chair for ~40 s, where RTMO tracked them in every frame.
+    Fallen people are often partly hidden, so this is the case that matters.
+- **Decision:** `rtmo_pose` with `rtmo-s` and the OpenVINO runtime is the
+  documented default. `yolo_pose` stays a supported alternative for hosts
+  where its lower cost matters more, and `yolo_pose_ultralytics` stays for
+  development and NVIDIA hosts.
+- **Consequences:** the default is Apache-2.0 like this repository
+  ([D-010](#d-010)), so no AGPL weights are needed. It costs about twice as
+  much per frame as YOLO, which is well inside the 500 ms budget at
+  `analysis_fps: 2`. The cost on the target server is still measured in M3
+  and recorded in [Example setup](../deployment/example-setup.md). The
+  evidence is one room and one person; revisit when more clips exist (for
+  example with `rtmo-m`, or a learned fall scorer).
+

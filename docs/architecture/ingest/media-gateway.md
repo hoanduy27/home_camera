@@ -99,10 +99,15 @@ Video uses standard protocols. Two small things are ours, both versioned:
   "type": "fall.confirmed",
   "severity": "critical",
   "title": "Fall detected in Living room",
-  "data": {"down_seconds": 30},
-  "snapshot": "attached"
+  "data": {"track_id": 7, "down_s": 30.0},
+  "subject": "track:7",
+  "has_snapshot": true
 }
 ```
+
+`subject` is optional (present only when a plugin sets it). Cooldowns are
+per `(camera, plugin, type, subject)`, so one person's alert never suppresses
+another's ([D-018](../decisions.md#d-018)).
 
 Breaking changes bump the version (`v2`) and both are emitted during a
 transition.

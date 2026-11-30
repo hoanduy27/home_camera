@@ -25,6 +25,15 @@ ipcam = "ipcam.cli:main"
 testing = [
     "pytest>=9.0.2",
 ]
+openvino = [
+    "openvino>=2026.4.1",
+]
+onnxruntime = [
+    "onnxruntime>=1.32.0",
+]
+ultralytics = [
+    "ultralytics>=8.4.221",
+]
 
 [build-system]
 requires = ["uv_build>=0.9.24,<0.10.0"]

@@ -237,3 +237,15 @@ def test_providers_of_skips_broken_entry_points(monkeypatch):
 def test_missing_key_without_any_provider():
     key = Key("test.nobody", int)
     assert "(provided by: none installed)" in _missing_message("here", [key])
+
+
+def test_worker_events_reach_the_event_log_and_the_hook():
+    seen = []
+    cam = {"c": {"source": {"url": "x"}}}
+    plain, hooked = Runtime(config(cam)), Runtime(config(cam), on_event=lambda e, r: seen.append(e))
+    for rt in (plain, hooked):
+        result = rt.dispatcher.dispatch(make_event(), force=True)
+        rt.workers["c"]._on_event(make_event(), result)
+        assert len(rt.events.recent(10)) == 1
+        rt.stop()
+    assert len(seen) == 1

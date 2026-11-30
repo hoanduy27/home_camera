@@ -69,6 +69,12 @@ class Event:
     """JPEG bytes of the frame that triggered the event, if any."""
     time: datetime = field(default_factory=_now)
     id: str = field(default_factory=_new_id)
+    subject: str | None = None
+    """Who or what the event is about within the plugin (e.g. ``"track:7"``).
+
+    Part of the cooldown key, so one person's alert never suppresses another's.
+    ``None`` for events about the camera as a whole.
+    """
 
     def __post_init__(self) -> None:
         """Validate invariants that the type system cannot express."""
@@ -79,11 +85,14 @@ class Event:
         if self.time.tzinfo is None:
             msg = "Event.time must be timezone-aware"
             raise ValueError(msg)
+        if self.subject is not None and not self.subject:
+            msg = "Event.subject must be None or non-empty"
+            raise ValueError(msg)
 
     @property
-    def key(self) -> tuple[str, str, str]:
-        """Identity used for cooldowns: ``(camera, plugin, type)``."""
-        return (self.camera, self.plugin, self.type)
+    def key(self) -> tuple[str, str, str, str | None]:
+        """Identity used for cooldowns: ``(camera, plugin, type, subject)``."""
+        return (self.camera, self.plugin, self.type, self.subject)
 
     @property
     def text(self) -> str:
@@ -91,8 +100,11 @@ class Event:
         return f"{self.title}\n{self.message}" if self.message else self.title
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialise to the ``ipcam.event/v1`` JSON shape (without snapshot bytes)."""
-        return {
+        """Serialise to the ``ipcam.event/v1`` JSON shape (without snapshot bytes).
+
+        ``subject`` is optional in v1: present only when set.
+        """
+        out = {
             "schema": EVENT_SCHEMA,
             "id": self.id,
             "time": self.time.astimezone(UTC).isoformat().replace("+00:00", "Z"),
@@ -105,3 +117,6 @@ class Event:
             "data": dict(self.data),
             "has_snapshot": self.snapshot is not None,
         }
+        if self.subject is not None:
+            out["subject"] = self.subject
+        return out

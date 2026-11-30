@@ -2,6 +2,11 @@
 
 - Video fall detection is **not a medical device**. It will miss some falls
   (occlusion, poor light, rooms without cameras) and will raise false alarms.
+  One is known by design: lying down in one quick movement (flopping onto a
+  sofa, a floor-level bed or a mattress) looks like a fall
+  ([Fall detection](architecture/plugins/fall-detection.md)). Sitting down
+  fast on the floor raises a "possible fall" warning that clears when the
+  person gets up.
 - Until person detection lands, motion-based alerts react to **any** pixel
   change. A camera nudge can send a false "Movement again" (an inactivity
   alert cleared with nobody there), so never treat that message alone as

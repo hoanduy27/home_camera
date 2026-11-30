@@ -65,6 +65,11 @@ cameras:
       motion:                      # pixel change vs. a running background -> MOTION
         threshold: 25              # grey-level change that counts (1-255)
         min_area: 0.002            # changed fraction of the image = motion
+      # Fall detection needs people and tracks (image with EXTRAS=openvino and a
+      # model you exported yourself; see deploy/pose/compose.override.yaml):
+      # people: {type: rtmo_pose, model: /models/rtmo-s, runtime: openvino}   # default (D-019)
+      # people: {type: yolo_pose, model: /models/yolo11n-pose_openvino_model, device: AUTO}   # alternative
+      # tracker: {max_missed_s: 5}
     plugins:                       # each plugin needs its detectors' facts (startup checks)
       first_activity:              # "they're up": first sustained motion each day
         window: "05:00-12:00"
@@ -73,6 +78,7 @@ cameras:
         minutes: 30
         active_hours: "07:00-22:00"
         # repeat_minutes: 30       # repeat the alert while still inactive
+      # fall_detection: {confirm_s: 10}   # needs the people + tracker detectors above
 
 # Dead-man's switch (Healthchecks.io). Empty URL = disabled.
 heartbeat:

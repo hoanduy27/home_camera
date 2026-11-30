@@ -4,7 +4,7 @@
     **Built (M2):** [`first_activity`](first-activity.md),
     [`inactivity`](inactivity.md). **Built (M2.5):** `requires`, the public
     SDK helpers below, contract tests (`PluginContract`).
-    **Planned (M3):** [`fall_detection`](fall-detection.md).
+    **Built (M3):** [`fall_detection`](fall-detection.md).
 
 Plugins are where analysis happens. Each plugin instance watches the frames of
 one camera and emits events (`ipcam.event/v1`). Everything around them —
@@ -31,7 +31,7 @@ unit-tested with synthetic frames and injected clocks.
 |---|---|---|
 | [`first_activity`](first-activity.md) — "they're up" | `activity.first_of_day` | info |
 | [`inactivity`](inactivity.md) | `inactivity.alert`, `inactivity.cleared` | warning, info |
-| [`fall_detection`](fall-detection.md) (M3) | `fall.suspected`, `fall.confirmed`, `fall.recovered` | low, critical, info |
+| [`fall_detection`](fall-detection.md) | `fall.suspected`, `fall.confirmed`, `fall.recovered` | low, critical, info |
 
 ## Signals plugins use
 

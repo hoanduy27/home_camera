@@ -146,6 +146,27 @@ for measured numbers from a phone camera.
 Never forward these ports on the router; remote access goes through
 [Tailscale](../architecture/alerting/remote-access.md).
 
+## Pose detection
+
+`fall_detection` needs a pose detector and the tracker. Their runtime isn't in
+the default image, and no model is shipped:
+
+1. Get a model into `./models` (or set `IPCAM_MODELS_DIR`). The
+   [Pose](../architecture/detectors/pose.md#getting-a-model) page has the
+   commands.
+2. Start with the override, which builds ipcam with OpenVINO
+   (`--build-arg EXTRAS=openvino`) and mounts the models read-only at
+   `/models`:
+
+    ```sh
+    docker compose -f docker-compose.yml -f deploy/pose/compose.override.yaml up -d --build
+    ```
+
+3. Point a detector at the model and enable the plugin in `config.yaml`
+   (see the commented lines in `config.example.yaml`). Then check
+   `GET /cameras`: each detector shows `ms_mean` / `ms_p95` per frame, which
+   must stay well inside the `1 / analysis_fps` budget.
+
 ## Updating
 
 ```sh

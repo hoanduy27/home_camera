@@ -17,7 +17,7 @@ from ipcam.sdk import (
     Registry,
     SourceError,
 )
-from ipcam.sdk.annotations import MOTION, Motion
+from ipcam.sdk.annotations import MOTION, PEOPLE, TRACKS, Motion, Person, Track
 
 FRAME_SHAPE = (120, 160, 3)
 """Default image shape: small, so tests stay fast."""
@@ -45,7 +45,80 @@ def make_frame(
     )
 
 
-SAMPLES: dict[Key[Any], object] = {MOTION: Motion(ratio=0.0, moving=False)}
+STANDING = (
+    (0.0, 0.06),  # nose
+    (-0.05, 0.04),  # left eye
+    (0.05, 0.04),
+    (-0.1, 0.06),  # left ear
+    (0.1, 0.06),
+    (-0.25, 0.2),  # left shoulder
+    (0.25, 0.2),
+    (-0.35, 0.36),  # left elbow
+    (0.35, 0.36),
+    (-0.38, 0.5),  # left wrist
+    (0.38, 0.5),
+    (-0.15, 0.52),  # left hip
+    (0.15, 0.52),
+    (-0.15, 0.74),  # left knee
+    (0.15, 0.74),
+    (-0.15, 0.96),  # left ankle
+    (0.15, 0.96),
+)
+"""COCO-17 keypoints of an upright person: ``(x, y)`` offsets as fractions of the
+box (``x`` from the centre line in widths, ``y`` from the top in heights)."""
+
+
+CENTRE = 0.5
+"""The middle of the box, as a fraction of its width or height."""
+STANDING_POSE = "standing"
+LYING_POSE = "lying"
+
+
+def make_person(
+    box: tuple[float, float, float, float],
+    *,
+    pose: str = STANDING_POSE,
+    score: float = 0.9,
+    keypoint_score: float = 0.9,
+) -> Person:
+    """A :class:`Person` with a plausible skeleton filling *box*.
+
+    Args:
+        box: ``(x1, y1, x2, y2)`` in frame pixels.
+        pose: ``"standing"`` (head at the top) or ``"lying"`` (head at the left,
+            body along the box's width).
+        score: Person confidence.
+        keypoint_score: Confidence of every keypoint.
+    """
+    x1, y1, x2, y2 = box
+    width, height = x2 - x1, y2 - y1
+    layout = np.asarray(STANDING, np.float32)
+    if pose == STANDING_POSE:
+        xs = x1 + width * (CENTRE + layout[:, 0])
+        ys = y1 + height * layout[:, 1]
+    elif pose == LYING_POSE:
+        xs = x1 + width * layout[:, 1]
+        ys = y1 + height * (CENTRE + layout[:, 0])
+    else:
+        msg = f"pose must be 'standing' or 'lying', got {pose!r}"
+        raise ValueError(msg)
+    return Person(
+        box=(x1, y1, x2, y2),
+        score=score,
+        keypoints=np.stack([xs, ys], axis=1).astype(np.float32),
+        keypoint_scores=np.full(len(layout), keypoint_score, np.float32),
+    )
+
+
+_SAMPLE_PERSON = make_person((40.0, 10.0, 80.0, 110.0))
+
+SAMPLES: dict[Key[Any], object] = {
+    MOTION: Motion(ratio=0.0, moving=False),
+    PEOPLE: (_SAMPLE_PERSON,),
+    TRACKS: (
+        Track(track_id=1, person=_SAMPLE_PERSON, first_seen=0.0, last_seen=0.0, matched=True),
+    ),
+}
 """A plausible value per standard key, for frames fed to components in contract tests."""
 
 
