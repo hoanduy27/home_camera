@@ -5,6 +5,33 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M3: falls that end curled up, not lying.** The integrator's
+  frame-by-frame review found a second real fall in `a3` (~74 s): down
+  within a second, then curled up on the side for 17 s (torso ~30°,
+  compact box at 0.38 H). `rtmo_pose` missed it, because the posture was
+  never "lying" (2 of 4 cues). Worse, the curled frames counted as
+  upright, and after 10 s the person's height scale shrank to their curled
+  height.
+    - **Down instead of lying:** a fall now ends *down*, meaning at floor
+      level (≤ 0.5 H) or lying. It must be reached from standing tall
+      within the drop window.
+    - **Upright** now requires being clear of the floor.
+    - **The scale `H`** comes from standing observations only. It is
+      anchored to the last time the person stood (new `scale_memory_s`,
+      120 s), so it doesn't drift while they're down.
+    - **Confirmation waits** while someone is getting up (upright, not yet
+      for `recover_s`).
+    - **Boxes at the frame edge** are never floor level or the end of a
+      collapse. A sliver of someone walking out at the side was suspected.
+    - **Result on the corrected labels:** rtmo 5 hits, 0 misses, 0 false
+      alarms; yolo 4/1/0 (aside #2 is the detector-loss case). `b` is
+      still suspected only, and the look-alikes are silent.
+    - **Fixtures:** `pose-live-a3.json` extended to 100 s.
+    - `fall-detection.md` gives the reason for `drop_window_s` = 2 s (frames
+      lost to motion blur at 2 fps) and how it scales with `analysis_fps`.
+    - **Thin margin, stated in the known limits:** the slow lie-down's fast
+      kneel reaches 0.51 H on YOLO.
+
 - **M3: fall detection rebuilt on the live staged-fall session.** It
   missed 5 of 6 real falls with `rtmo_pose` and 6 of 6 with `yolo_pose`
   (0 false alarms). Root causes, each with a regression test on both
