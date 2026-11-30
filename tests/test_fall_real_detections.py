@@ -9,7 +9,8 @@ at 2 fps. Only boxes and keypoints are stored, never images.
   looking down at a room (live session 2026-11-30), cropped around the
   labelled events. Ground truth, clip-relative seconds:
 
-  - ``a3``: fall toward the camera at ~35.5, down until ~61.
+  - ``a3``: fall toward the camera at ~35.5, down until ~61; second fall at
+    ~74, curled up on the floor ~76-93, up at ~94-96.
   - ``b``: quick fall at ~31.5, up again by ~37-40 (a suspicion, no confirmation).
   - ``aside``: sideways falls at ~36.5 (down until ~67, upper body behind
     a chair) and ~82 (down until ~121).
@@ -97,14 +98,19 @@ def test_standing_still_is_never_a_fall(model):
 
 
 @pytest.mark.parametrize("model", MODELS)
-def test_live_fall_toward_the_camera(model):
-    # The torso stays near vertical in 2D; the box collapses to wide and low.
+def test_live_falls_toward_the_camera_and_curled_up(model):
+    # 1: the torso stays near vertical in 2D; the box collapses to wide and low.
+    # 2: down to the floor within a second, then curled up on the side
+    #    (torso ~30 deg, compact box at ~0.4 H) for ~17 s: down, never lying.
     events = live("a3", model)
-    assert kinds(events) == ["suspected", "confirmed", "recovered"]
-    (_, suspected), (_, confirmed), (_, recovered) = events
-    assert 35.5 <= suspected <= 38.0
-    assert confirmed == suspected + 10
-    assert recovered >= 61.0
+    assert kinds(events) == ["suspected", "confirmed", "recovered"] * 2
+    first, second = events[:3], events[3:]
+    assert 35.5 <= first[0][1] <= 38.0
+    assert first[1][1] == first[0][1] + 10
+    assert first[2][1] >= 61.0
+    assert 73.5 <= second[0][1] <= 75.0
+    assert second[1][1] == second[0][1] + 10
+    assert second[2][1] >= 94.0  # not while still curled up
 
 
 @pytest.mark.parametrize("model", MODELS)

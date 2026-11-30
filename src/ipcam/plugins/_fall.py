@@ -4,31 +4,34 @@ No model or video needed; see docs/architecture/plugins/fall-detection.md.
 
 The state machine (:class:`FallAnalyzer`) asks a swappable
 :class:`FallScorer` three questions about a track's recent observations:
-is the person *collapsing* (a sudden loss of height), *lying*, *upright*?
+is the person *collapsing* (a sudden loss of height from standing), *down*
+(lying, curled up or slumped at floor level), *upright*?
 :class:`HeuristicScorer` answers them from boxes and keypoints; a learned
 skeleton-sequence classifier can replace it behind the same interface.
 
-- **Suspected**: a collapse that *ends lying*: the observation that shows
-  the person lying also shows the sudden loss of height (standing to lying
-  within the scorer's drop window). Kneeling or sitting down first and
-  lying down afterwards is two slower steps, not a fall. Or: a collapse
-  after which the person vanishes for ``vanish_s``, in place (not at the
-  frame edge, and nobody tracked before is on the spot).
-- **Confirmed**: still not upright ``confirm_s`` after the suspicion.
-  Missing detections never reset this timer: a fallen person is often
-  occluded or poorly detected, and a track that vanishes keeps its state.
-- **Recovered**: upright again, ``recover_s`` after first standing up,
-  with no lying posture in between (a frame of leaning while getting up
-  doesn't restart the clock; lying down again does). After a suspicion
-  this returns quietly to upright; after a confirmed fall it is reported.
+- **Suspected**: a collapse that *ends down*: the observation that shows
+  the person down also shows the sudden loss of height from standing tall
+  (standing to the floor within the scorer's drop window). Kneeling or
+  sitting down first and lying down afterwards is two slower steps, not a
+  fall. Or: a collapse after which the person vanishes for ``vanish_s``, in
+  place (not at the frame edge, and nobody tracked before is on the spot).
+- **Confirmed**: not recovered ``confirm_s`` after the suspicion. Missing
+  detections never reset this timer: a fallen person is often occluded or
+  poorly detected, and a track that vanishes keeps its state. Someone who
+  is upright again but not yet for ``recover_s`` is given that long first.
+- **Recovered**: upright again, ``recover_s`` after first getting up, with
+  no down posture in between (a frame of leaning while getting up doesn't
+  restart the clock; going down again does). After a suspicion this
+  returns quietly to upright; after a confirmed fall it is reported.
 
-Every cue is measured in units of the person's own upright height, so it
+Every cue is measured in units of the person's own standing height, so it
 holds whatever the camera's angle or distance. Thresholds are starting
 points set from measurements across the whole clip set, never fitted to one
 clip (D-014).
 """
 
 import math
+import weakref
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -88,12 +91,14 @@ class FallEvent:
 
 
 # --------------------------------------------------------------------------- scorer interface
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False, weakref_slot=True)
 class Observation:
-    """One detection of a track."""
+    """One detection of a track (compared by identity, so scorers can cache per observation)."""
 
     time: float
     person: Person
+    at_edge: bool = False
+    """The box touches the frame border: part of the body may be cut off."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,9 +106,11 @@ class Evidence:
     """What a scorer concludes from a track's history, as of its latest observation."""
 
     collapsing: bool
-    """A sudden loss of height just happened."""
-    lying: bool
+    """A sudden loss of height from standing just happened."""
+    down: bool
+    """Lying, or at floor level (curled up, slumped, sitting on the floor)."""
     upright: bool
+    """Standing (or sitting) up, clear of the floor."""
     collapse: float | None = None
     """The score behind ``collapsing``, for diagnostics."""
 
@@ -152,21 +159,29 @@ def _mean_point(person: Person, indices: Sequence[int], min_score: float) -> np.
 class HeuristicScorer:
     """Perspective-robust cues from boxes and keypoints.
 
-    The person's **scale** ``H`` is their tallest upright box of the last
-    ``height_window_s``; every cue is a fraction of ``H``.
+    The person's **scale** ``H`` is their tallest standing box (upright
+    torso, box taller than wide, clear of the floor) within
+    ``height_window_s`` of the last time they were seen standing. It is
+    remembered for ``scale_memory_s`` while they don't stand (sitting, or
+    down on the floor), so a fallen person never becomes their own yardstick.
+    Every cue is a fraction of ``H``.
 
+    - **Floor level**: a box at most ``lying_height`` x ``H`` tall.
+    - A box at the frame edge may be cut off, so it is never taken as floor
+      level or as the end of a collapse (someone walking out of view).
     - **Collapse**: the mean of the available drops within
-      ``drop_window_s``: the box height shrinking, its top edge (the head)
-      dropping, the hips dropping. Seen from above, a falling person's hips
-      barely move while the box collapses; seen from the side, all three
-      move. No single cue decides.
-    - **Lying**: at least ``min_lying_cues`` of: the torso at least
-      ``lying_angle_deg`` from vertical; a box wider than tall; the head at
-      or below hip level; a box at most ``lying_height`` x ``H`` tall. A fall
-      toward or away from the camera keeps the 2D torso near vertical, so
-      the torso angle alone never decides either.
-    - **Upright**: the torso within ``upright_angle_deg`` of vertical in a
-      box taller than wide.
+      ``drop_window_s`` (box height shrinking, top edge dropping, hips
+      dropping), counted only if the person stood tall (within
+      ``drop_fraction`` of ``H``) inside that window. Seen from above, a
+      falling person's hips barely move while the box collapses; seen from
+      the side, all three move. No single cue decides.
+    - **Down**: at floor level, or at least ``min_lying_cues`` lying cues
+      (torso at least ``lying_angle_deg`` from vertical; box wider than
+      tall; head at or below hip level; floor level). A curled-up or slumped
+      person is down without looking horizontal; a fall toward the camera
+      keeps the 2D torso near vertical.
+    - **Upright**: torso within ``upright_angle_deg`` of vertical, in a box
+      taller than wide, clear of the floor.
     """
 
     def __init__(  # noqa: PLR0913 - every threshold is a documented option
@@ -180,19 +195,23 @@ class HeuristicScorer:
         lying_height: float = 0.5,
         min_lying_cues: int = 2,
         height_window_s: float = 10.0,
+        scale_memory_s: float = 120.0,
         keypoint_min_score: float = 0.3,
     ) -> None:
         """Configure the cues.
 
         Args:
-            drop_fraction: Collapse score (mean drop, as a fraction of ``H``) that counts.
-            drop_window_s: The drop must happen within this time (falls are fast).
+            drop_fraction: Collapse score (mean drop, as a fraction of ``H``) that
+                counts; standing within this fraction of ``H`` is standing tall.
+            drop_window_s: A collapse must happen within this time (falls are fast).
             lying_angle_deg: A torso at least this far from vertical is a lying cue.
-            upright_angle_deg: A torso at most this far from vertical counts as upright.
+            upright_angle_deg: A torso at most this far from vertical can be upright.
             lying_aspect: A box wider than ``lying_aspect`` x its height is a lying cue.
-            lying_height: A box at most this fraction of ``H`` tall is a lying cue.
-            min_lying_cues: Lying cues needed to call a posture lying.
-            height_window_s: Upright heights are remembered this long.
+            lying_height: A box at most this fraction of ``H`` tall is at floor level.
+            min_lying_cues: Lying cues that make a posture down even above floor level.
+            height_window_s: ``H`` is the tallest standing box within this time
+                of the last standing observation.
+            scale_memory_s: How long ``H`` is remembered without standing.
             keypoint_min_score: Keypoints below this confidence are ignored.
 
         Raises:
@@ -209,6 +228,12 @@ class HeuristicScorer:
             if value <= 0:
                 msg = f"{name} must be > 0"
                 raise ValueError(msg)
+        if drop_fraction >= 1:
+            msg = "drop_fraction must be < 1"
+            raise ValueError(msg)
+        if scale_memory_s < max(height_window_s, drop_window_s):
+            msg = "scale_memory_s must be >= height_window_s and drop_window_s"
+            raise ValueError(msg)
         if not 0 <= upright_angle_deg < lying_angle_deg <= RIGHT_ANGLE_DEG:
             msg = "need 0 <= upright_angle_deg < lying_angle_deg <= 90"
             raise ValueError(msg)
@@ -227,7 +252,10 @@ class HeuristicScorer:
         self.min_lying_cues = min_lying_cues
         self.height_window_s = height_window_s
         self.keypoint_min_score = keypoint_min_score
-        self.history_s = max(height_window_s, drop_window_s)
+        self.history_s = scale_memory_s
+        self._postures: weakref.WeakKeyDictionary[Observation, Posture] = (
+            weakref.WeakKeyDictionary()
+        )
 
     def posture(self, person: Person) -> Posture:
         """Box, hip, head and torso geometry of one detection."""
@@ -248,13 +276,23 @@ class HeuristicScorer:
             wide=person.width > person.height * self.lying_aspect,
         )
 
+    def _posture_of(self, observation: Observation) -> Posture:
+        posture = self._postures.get(observation)
+        if posture is None:
+            posture = self._postures[observation] = self.posture(observation.person)
+        return posture
+
     def is_upright(self, posture: Posture) -> bool:
-        """Torso near vertical in a box taller than wide."""
+        """Torso near vertical in a box taller than wide (floor level not considered)."""
         return (
             posture.torso_angle is not None
             and posture.torso_angle <= self.upright_angle_deg
             and not posture.wide
         )
+
+    def at_floor_level(self, posture: Posture, scale: float | None) -> bool:
+        """A box at most ``lying_height`` x ``H`` tall (unknown ``H``: no)."""
+        return scale is not None and posture.height <= self.lying_height * scale
 
     def lying_cues(self, posture: Posture, scale: float | None) -> int:
         """How many lying cues *posture* shows (*scale* is ``H``, if known)."""
@@ -264,15 +302,33 @@ class HeuristicScorer:
             posture.head_y is not None
             and posture.hip_y is not None
             and posture.head_y >= posture.hip_y,
-            scale is not None and posture.height <= self.lying_height * scale,
+            self.at_floor_level(posture, scale),
         )
         return sum(cues)
 
-    def scale(self, postures: Sequence[tuple[float, Posture]], now: float) -> float | None:
-        """``H``: the tallest upright box of the last ``height_window_s``, if any."""
-        since = now - self.height_window_s
-        heights = [p.height for t, p in postures if t >= since and self.is_upright(p)]
-        return max(heights, default=None)
+    def standing(self, postures: Sequence[tuple[float, Posture]]) -> list[tuple[float, float]]:
+        """``(time, height)`` of the standing observations, oldest first.
+
+        Standing: upright, and not at floor level against ``H`` as it was then.
+        """
+        standing: list[tuple[float, float]] = []
+        for time, posture in postures:
+            if not self.is_upright(posture):
+                continue
+            if not self.at_floor_level(posture, self._scale(standing)):
+                standing.append((time, posture.height))
+        return standing
+
+    def _scale(self, standing: Sequence[tuple[float, float]]) -> float | None:
+        if not standing:
+            return None
+        since = standing[-1][0] - self.height_window_s
+        tallest = 0.0
+        for time, height in reversed(standing):
+            if time < since:
+                break
+            tallest = max(tallest, height)
+        return tallest
 
     def collapse(
         self, postures: Sequence[tuple[float, Posture]], now: float, scale: float
@@ -291,14 +347,23 @@ class HeuristicScorer:
 
     def evidence(self, history: Sequence[Observation]) -> Evidence:
         """See :meth:`FallScorer.evidence`."""
-        postures = [(o.time, self.posture(o.person)) for o in history]
+        postures = [(o.time, self._posture_of(o)) for o in history]
         now, current = postures[-1]
-        scale = self.scale(postures, now)
-        collapse = None if scale is None else self.collapse(postures, now, scale)
+        standing = self.standing(postures)
+        scale = self._scale(standing)
+        clipped = history[-1].at_edge  # a cut-off box doesn't measure the body's height
+        floor = not clipped and self.at_floor_level(current, scale)
+        collapse = None
+        collapsing = False
+        if scale is not None:
+            collapse = self.collapse(postures, now, scale)
+            tall = (1 - self.drop_fraction) * scale
+            stood_tall = any(t >= now - self.drop_window_s and h >= tall for t, h in standing)
+            collapsing = not clipped and stood_tall and collapse >= self.drop_fraction
         return Evidence(
-            collapsing=collapse is not None and collapse >= self.drop_fraction,
-            lying=self.lying_cues(current, scale) >= self.min_lying_cues,
-            upright=self.is_upright(current),
+            collapsing=collapsing,
+            down=floor or self.lying_cues(current, scale) >= self.min_lying_cues,
+            upright=self.is_upright(current) and not floor,
             collapse=collapse,
         )
 
@@ -388,8 +453,8 @@ class FallAnalyzer:
         Args:
             now: Monotonic time of the frame.
             tracks: The frame's tracks; only matched ones are observations.
-            frame_size: ``(width, height)`` of the frame, to tell a person who
-                vanished at the edge (left the view) from one who vanished in place.
+            frame_size: ``(width, height)`` of the frame. Boxes at its border
+                may be cut off, and a person who vanished there left the view.
 
         Returns:
             The state changes, oldest first.
@@ -401,7 +466,12 @@ class FallAnalyzer:
                 track.track_id,
                 _TrackState(first_seen=now, last_seen=now, last_box=track.person.box),
             )
-            events += self._observe(track.track_id, state, now, track.person)
+            observation = Observation(
+                now,
+                track.person,
+                at_edge=frame_size is not None and _at_edge(track.person.box, frame_size),
+            )
+            events += self._observe(track.track_id, state, observation)
         for track_id, state in list(self._tracks.items()):
             events += self._vanished(track_id, state, now, matched, frame_size)
             events += self._advance(track_id, state, now)
@@ -410,19 +480,20 @@ class FallAnalyzer:
         return events
 
     def _observe(
-        self, track_id: int, state: _TrackState, now: float, person: Person
+        self, track_id: int, state: _TrackState, observation: Observation
     ) -> list[FallEvent]:
-        state.last_seen, state.last_box = now, person.box
+        now = observation.time
+        state.last_seen, state.last_box = now, observation.person.box
         state.absence_checked = False
-        state.history.append(Observation(now, person))
+        state.history.append(observation)
         while state.history[0].time < now - self.scorer.history_s:
             state.history.popleft()
         evidence = state.evidence = self.scorer.evidence(state.history)
-        if evidence.lying:
+        if evidence.down:
             state.upright_since = None
         elif evidence.upright and state.upright_since is None:
             state.upright_since = now
-        if state.phase is Phase.UPRIGHT and evidence.collapsing and evidence.lying:
+        if state.phase is Phase.UPRIGHT and evidence.collapsing and evidence.down:
             state.phase, state.since = Phase.SUSPECTED, now
             return [FallEvent(FallKind.SUSPECTED, track_id, now)]
         return []
@@ -483,13 +554,17 @@ class FallAnalyzer:
         if state.phase is Phase.SUSPECTED:
             if recovered:
                 state.phase = Phase.UPRIGHT
-            elif down_s >= self.confirm_s:
+            elif down_s >= self.confirm_s and not self._getting_up(state, now):
                 state.phase = Phase.CONFIRMED
                 return [FallEvent(FallKind.CONFIRMED, track_id, now, down_s)]
         elif state.phase is Phase.CONFIRMED and recovered:
             state.phase = Phase.UPRIGHT
             return [FallEvent(FallKind.RECOVERED, track_id, now, down_s)]
         return []
+
+    def _getting_up(self, state: _TrackState, now: float) -> bool:
+        """Upright again, but not yet for ``recover_s``: hold a confirmation until then."""
+        return state.upright_since is not None and now - state.upright_since < self.recover_s
 
     def phase(self, track_id: int) -> Phase | None:
         """Current phase of *track_id*, or ``None`` if unknown."""
