@@ -5,7 +5,7 @@ substance — supersede it with a new one.
 
 ## D-001 — Run YOLO-pose via OpenVINO in production { #d-001 }
 
-- **Status:** proposed (2026-11-29)
+- **Status:** superseded by [D-019](#d-019) (2026-11-30)
 - **Context:** the target server is a small always-on machine whose RAM is
   shared with Frigate and Home Assistant, often with an Intel iGPU and no
   CUDA. `ultralytics` pulls in PyTorch (GBs on disk, ~1 GB+ RAM).
@@ -240,3 +240,37 @@ substance — supersede it with a new one.
 - **Consequences:** each person gets their own cooldown. A tracker that
   splits one person into several tracks could send repeat alerts; that is
   the safer error for falls.
+
+## D-019 — Default pose model: RTMO (`rtmo_pose`) on OpenVINO { #d-019 }
+
+- **Status:** accepted (2026-11-30). Supersedes [D-001](#d-001).
+- **Context:** M3 built two pose detectors so the default could be chosen by
+  measurement, not up front: `yolo_pose` (YOLO11n-pose, AGPL-3.0 weights,
+  OpenVINO IR) and `rtmo_pose` (RTMO-s, Apache-2.0, ONNX on OpenVINO or ONNX
+  Runtime). Both were replayed on a live staged-fall session from a raised
+  camera in a real room: six falls (toward the camera, sideways, partly hidden
+  under a chair, walking in, curled up), one quick fall, and sitting on a
+  chair, lying down slowly and picking something up.
+- **Evidence** (`ipcam replay --expect`, `fall.confirmed`, after the M3 fall
+  fixes):
+
+    | | Hits | Misses | False alarms | Cost per frame (laptop-class Intel CPU) |
+    |---|---|---|---|---|
+    | `rtmo_pose` (rtmo-s) | 5 | 0 | 0 | ~85–120 ms |
+    | `yolo_pose` (yolo11n-pose) | 4 | 1 | 0 | ~40–65 ms |
+
+    YOLO's miss is a detector failure: it lost a person lying partly
+    hidden under a chair for ~40 s, where RTMO tracked them in every frame.
+    Fallen people are often partly hidden, so this is the case that matters.
+- **Decision:** `rtmo_pose` with `rtmo-s` and the OpenVINO runtime is the
+  documented default. `yolo_pose` stays a supported alternative for hosts
+  where its lower cost matters more, and `yolo_pose_ultralytics` stays for
+  development and NVIDIA hosts.
+- **Consequences:** the default is Apache-2.0 like this repository
+  ([D-010](#d-010)), so no AGPL weights are needed. It costs about twice as
+  much per frame as YOLO, which is well inside the 500 ms budget at
+  `analysis_fps: 2`. The cost on the target server is still measured in M3
+  and recorded in [Example setup](../deployment/example-setup.md). The
+  evidence is one room and one person; revisit when more clips exist (for
+  example with `rtmo-m`, or a learned fall scorer).
+

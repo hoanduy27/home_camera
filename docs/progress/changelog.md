@@ -5,6 +5,17 @@ what changed, why, and which milestone it advances.
 
 ## 2026-11-30
 
+- **M3: default pose model is RTMO ([D-019](../architecture/decisions.md#d-019)).**
+  The integrator replayed the live staged-fall session with both detectors
+  on the fixed fall logic: `rtmo_pose` (rtmo-s, OpenVINO) gets 5 hits, 0
+  misses and 0 false alarms; `yolo_pose` gets 4/1/0, because it loses a
+  person lying partly hidden under a chair. RTMO costs ~85–120 ms per
+  frame against ~40–65 ms, well inside budget at 2 fps. D-001 is
+  superseded. Config examples, the compose override and the pose, fall and
+  detector pages now use `rtmo_pose`. `config.example.yaml` also had a wrong
+  RTMO path (`rtmo-s.onnx`; the model is a folder). The live re-test with
+  the household on the fixed logic is still open.
+
 - **M3: falls that end curled up, not lying.** The integrator's
   frame-by-frame review found a second real fall in `a3` (~74 s): down
   within a second, then curled up on the side for 17 s (torso ~30°,

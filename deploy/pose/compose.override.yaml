@@ -6,7 +6,7 @@
 #
 # config.yaml then points a detector at the mounted path, e.g.
 #   detectors:
-#     people: {type: yolo_pose, model: /models/yolo11n-pose_openvino_model, device: AUTO}
+#     people: {type: rtmo_pose, model: /models/rtmo-s, runtime: openvino}
 services:
   ipcam:
     build:

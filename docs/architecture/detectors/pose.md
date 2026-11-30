@@ -10,15 +10,16 @@ the 17 COCO keypoints with per-keypoint scores, in frame pixel coordinates.
 
 ## Model and runtimes
 
-Two model families are built in M3, so the default can be chosen by
-measured results instead of up front. Both are one-stage multi-person pose
-models that output COCO-17 keypoints, so both provide the same `PEOPLE` key:
+Two model families are built in M3, and the default was chosen by
+measured results ([D-019](../decisions.md#d-019)): **`rtmo_pose`**. Both
+are one-stage multi-person pose models that output COCO-17 keypoints, so
+both provide the same `PEOPLE` key:
 
 | Detector | Model (licence) | Runtime | Use |
 |---|---|---|---|
-| `yolo_pose` | YOLO-pose, e.g. `yolo11n-pose` (AGPL-3.0 weights, user-supplied) | OpenVINO IR on Intel CPU / iGPU, no PyTorch | Candidate ([D-001](../decisions.md#d-001)) |
+| `yolo_pose` | YOLO-pose, e.g. `yolo11n-pose` (AGPL-3.0 weights, user-supplied) | OpenVINO IR on Intel CPU / iGPU, no PyTorch | Alternative: about half the cost, but loses people lying partly hidden |
 | `yolo_pose_ultralytics` | same | `ultralytics` + PyTorch (CPU or CUDA) | Development, export, NVIDIA hosts |
-| `rtmo_pose` | RTMO from MMPose (Apache-2.0) | ONNX model run with OpenVINO (or ONNX Runtime) | Candidate, licence-compatible with this repo |
+| `rtmo_pose` | RTMO from MMPose (Apache-2.0) | ONNX model run with OpenVINO (or ONNX Runtime) | **Default** ([D-019](../decisions.md#d-019)), licence-compatible with this repo |
 
 Each model family has one private output decoder (letterbox, confidence
 filter, NMS, keypoint scaling), written and tested once with synthetic
@@ -69,10 +70,10 @@ threshold is 0.7; ipcam's `min_score` defaults to 0.5).
 - **Licence.** Ultralytics code and weights are AGPL-3.0, while this
   repository is Apache-2.0 ([D-010](../decisions.md#d-010)). ipcam never
   ships either: you supply the model file, and `ultralytics` is an optional
-  extra. RTMO is Apache-2.0. Supporting both satisfies both licences; the
-  **default is chosen in M3 from replay and live results** (accuracy on
-  staged falls, false alarms, per-frame cost on the real host) and recorded as
-  a decision that settles D-001.
+  extra. RTMO is Apache-2.0. Supporting both satisfies both licences. The
+  **default is RTMO** ([D-019](../decisions.md#d-019)), chosen from replays
+  of a live staged-fall session: 5 of 5 falls with no false alarms, against
+  4 of 5 for YOLO.
 
 ## Getting a model
 
@@ -123,7 +124,8 @@ people: {type: rtmo_pose, model: /models/rtmo-s, runtime: openvino}   # the fold
 
 ## Cost
 
-At `analysis_fps: 2`, a nano pose model on a laptop-class Intel CPU takes
-tens of milliseconds per frame. That's well inside the 500 ms budget, but it
-must be measured on the real host during M3 and recorded in
+At `analysis_fps: 2`, on a laptop-class Intel CPU, `yolo11n-pose` takes
+~40–65 ms per frame and `rtmo-s` ~85–120 ms (OpenVINO, measured live and in
+replays). Both are well inside the 500 ms budget. The cost on the target host
+is measured during M3 and recorded in
 [Example setup](../../deployment/example-setup.md).

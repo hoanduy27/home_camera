@@ -13,13 +13,13 @@
 ## Inputs
 
 `fall_detection` **requires `TRACKS`**, so a camera that enables it also
-configures a [pose detector](../detectors/pose.md) (`rtmo_pose` or
-`yolo_pose`) and the [`tracker`](../detectors/tracker.md). The plugin itself contains
+configures a [pose detector](../detectors/pose.md) (`rtmo_pose` by
+default, or `yolo_pose`) and the [`tracker`](../detectors/tracker.md). The plugin itself contains
 no model code; it's a thin wrapper around the pure `FallAnalyzer`.
 
 ```yaml
 detectors:
-  people: {type: yolo_pose, model: /models/yolo11n-pose_openvino_model}
+  people: {type: rtmo_pose, model: /models/rtmo-s, runtime: openvino}   # default (D-019)
   tracker: {}
 plugins:
   fall_detection: {confirm_s: 10}

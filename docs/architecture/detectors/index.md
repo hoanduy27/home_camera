@@ -110,7 +110,7 @@ cameras:
   livingroom:
     detectors:
       motion: {threshold: 25, min_area: 0.002}
-      people: {type: yolo_pose, model: /models/yolo11n-pose_openvino, device: AUTO}
+      people: {type: rtmo_pose, model: /models/rtmo-s, runtime: openvino}
       tracker: {}
     plugins:
       inactivity: {minutes: 30}
